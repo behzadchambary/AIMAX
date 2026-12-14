@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050914">
+  <title>AIMAX AI</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="logo">AI<span>MAX</span></div>
+      <div class="status"><i></i> دستیار هوشمند</div>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="orb">✦</div>
+        <p class="eyebrow">نسل جدید دستیار هوشمند</p>
+        <h1>سلام، چه چیزی<br><span>خلق کنیم؟</span></h1>
+        <p class="sub">ایده‌ات را بنویس؛ AIMAX برای شروع آماده است.</p>
+      </section>
+      <section id="messages" class="messages" aria-live="polite"></section>
+    </main>
+    <form id="chatForm" class="composer">
+      <textarea id="prompt" rows="1" placeholder="هر چیزی بپرس..." maxlength="12000"></textarea>
+      <button id="send" type="submit" aria-label="ارسال">➤</button>
+    </form>
+    <footer>نسخه آغازین AIMAX · در حال توسعه</footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
