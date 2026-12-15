@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050914"><meta name="description" content="AIMAX AI workspace">
+<title>AIMAX AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-theme="blue">
+<div class="app-shell">
+<header class="topbar">
+<button class="icon-button" id="menuToggle" aria-label="باز کردن منو"><span></span><span></span><span></span></button>
+<a class="brand" href="#" id="homeBrand">AI<span>MAX</span></a>
+<div class="top-actions"><button class="language-button" id="languageToggle">FA⌄</button><button class="account-chip" id="accountButton">ورود</button></div>
+</header>
+<main id="homePage" class="page active">
+<section class="hero"><div class="hero-mark">✦</div><p class="eyebrow" data-fa="همراه خلاق و هوشمند تو" data-en="YOUR CREATIVE AI COMPANION">همراه خلاق و هوشمند تو</p>
+<h1 data-fa="چه چیزی خلق کنیم؟" data-en="What can I help you create?">چه چیزی خلق کنیم؟</h1>
+<p class="hero-subtitle" data-fa="ایده‌هایت را به AIMAX بسپار." data-en="Bring your ideas to AIMAX.">ایده‌هایت را به AIMAX بسپار.</p>
+<div class="guest-note" id="guestNote">مهمان هستی؛ می‌توانی ابزارها را بررسی و فرم‌ها را آماده کنی.</div></section>
+<section class="tool-grid" id="toolGrid">
+<button class="tool-card" data-tool="chat"><span class="tool-icon">◉</span><b data-fa="چت هوشمند" data-en="Smart Chat">چت هوشمند</b><small data-fa="گفتگو با هوش مصنوعی" data-en="Talk with AI">گفتگو با هوش مصنوعی</small></button>
+<button class="tool-card" data-tool="game"><span class="tool-icon">♧</span><b data-fa="ساخت بازی" data-en="Game Builder">ساخت بازی</b><small data-fa="طراحی بازی ۲بعدی و ۳بعدی" data-en="2D and 3D games">طراحی بازی ۲بعدی و ۳بعدی</small></button>
+<button class="tool-card" data-tool="website"><span class="tool-icon">⌘</span><b data-fa="ساخت وب‌سایت" data-en="Website Builder">ساخت وب‌سایت</b><small data-fa="طراحی صفحات وب" data-en="Create websites">طراحی صفحات وب</small></button>
+<button class="tool-card" data-tool="app"><span class="tool-icon">▣</span><b data-fa="ساخت اپلیکیشن" data-en="App Builder">ساخت اپلیکیشن</b><small data-fa="ایده تا ساختار برنامه" data-en="Plan an application">ایده تا ساختار برنامه</small></button>
+<button class="tool-card" data-tool="image"><span class="tool-icon">▧</span><b data-fa="ساخت تصویر" data-en="Image Generator">ساخت تصویر</b><small data-fa="خلق تصویر با متن" data-en="Create images from text">خلق تصویر با متن</small></button>
+<button class="tool-card" data-tool="video"><span class="tool-icon">▶</span><b data-fa="ساخت ویدیو" data-en="Video Generator">ساخت ویدیو</b><small data-fa="ایده‌پردازی ویدیو" data-en="Plan video content">ایده‌پردازی ویدیو</small></button>
+<button class="tool-card" data-tool="programming"><span class="tool-icon">〈/〉</span><b data-fa="برنامه‌نویسی" data-en="Programming">برنامه‌نویسی</b><small data-fa="کدنویسی و رفع اشکال" data-en="Code and debug">کدنویسی و رفع اشکال</small></button>
+<button class="tool-card" data-tool="translation"><span class="tool-icon">文</span><b data-fa="ترجمه هوشمند" data-en="Translation">ترجمه هوشمند</b><small data-fa="ترجمه متن" data-en="Translate text">ترجمه متن</small></button>
+<button class="tool-card" data-tool="files"><span class="tool-icon">▤</span><b data-fa="تحلیل فایل" data-en="File Analysis">تحلیل فایل</b><small data-fa="بررسی متن فایل" data-en="Analyze file text">بررسی متن فایل</small></button>
+<button class="tool-card" data-tool="voice"><span class="tool-icon">♫</span><b data-fa="دستیار صوتی" data-en="Voice Assistant">دستیار صوتی</b><small data-fa="ابزارهای صوتی" data-en="Voice tools">ابزارهای صوتی</small></button>
+<button class="tool-card" data-tool="music"><span class="tool-icon">♪</span><b data-fa="ساخت موسیقی" data-en="Music Creator">ساخت موسیقی</b><small data-fa="ایده و متن موسیقی" data-en="Music ideas and lyrics">ایده و متن موسیقی</small></button>
+<button class="tool-card" data-tool="research"><span class="tool-icon">⌕</span><b data-fa="تحقیق و تحلیل" data-en="Research">تحقیق و تحلیل</b><small data-fa="تحلیل موضوعات" data-en="Explore topics">تحلیل موضوعات</small></button>
+</section>
+</main>
+
+<section id="toolPage" class="page tool-page">
+<button class="back-button" id="backHome">← <span data-fa="بازگشت به صفحه اصلی" data-en="Back to home">بازگشت به صفحه اصلی</span></button>
+<div class="tool-heading"><div class="tool-heading-icon" id="toolIcon">✦</div><div><p class="eyebrow">AIMAX WORKSPACE</p><h1 id="toolTitle">ابزار</h1><p id="toolDescription">توضیحات ابزار</p></div></div>
+<div id="toolFormArea"></div>
+<div class="auth-hint" id="authHint">برای اجرای درخواست باید وارد حساب شوی. فرم و تنظیماتت حفظ می‌شود.</div>
+</section>
+
+<section id="chatPage" class="page tool-page chat-page">
+<button class="back-button" id="backChatHome">← <span data-fa="بازگشت به صفحه اصلی" data-en="Back to home">بازگشت به صفحه اصلی</span></button>
+<div class="tool-heading"><div class="tool-heading-icon">◉</div><div><p class="eyebrow">AIMAX</p><h1 data-fa="چت هوشمند" data-en="Smart Chat">چت هوشمند</h1><p data-fa="گفتگوی تازه با دستیار هوشمند" data-en="A new conversation with AI">گفتگوی تازه با دستیار هوشمند</p></div></div>
+<div id="messages" class="messages"></div>
+<form id="chatForm" class="composer"><textarea id="prompt" rows="2" maxlength="12000" placeholder="پیامت را بنویس..."></textarea><button id="send" type="submit">ارسال</button></form>
+</section>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer"><div class="drawer-header"><div class="drawer-brand">AI<span>MAX</span></div><button id="closeMenu" class="close-button">×</button></div>
+<p class="section-label">ابزارها</p><button class="menu-item" data-tool="chat">◉ چت هوشمند</button><button class="menu-item" data-tool="game">♧ ساخت بازی</button><button class="menu-item" data-tool="website">⌘ ساخت وب‌سایت</button><button class="menu-item" data-tool="app">▣ ساخت اپلیکیشن</button><button class="menu-item" data-tool="image">▧ ساخت تصویر</button><button class="menu-item" data-tool="video">▶ ساخت ویدیو</button><button class="menu-item" data-tool="programming">〈/〉 برنامه‌نویسی</button><button class="menu-item" data-tool="translation">文 ترجمه</button><button class="menu-item" data-tool="files">▤ تحلیل فایل</button><button class="menu-item" data-tool="voice">♫ دستیار صوتی</button><button class="menu-item" data-tool="music">♪ موسیقی</button><button class="menu-item" data-tool="research">⌕ تحقیق و تحلیل</button>
+<hr><button class="menu-item" id="menuAccount">♙ ورود / ثبت‌نام</button><button class="menu-item" id="logoutButton" hidden>خروج از حساب</button><button class="menu-item" id="settingsButton">⚙ تنظیمات ظاهری</button>
+</aside>
+
+<div class="modal-backdrop" id="authBackdrop"><section class="auth-modal">
+<button class="close-button modal-close" id="authClose">×</button><div class="auth-logo">AI<span>MAX</span></div>
+<div class="auth-tabs"><button id="registerTab" class="selected">ثبت‌نام</button><button id="loginTab">ورود</button></div>
+<h2 id="authTitle">ساخت حساب AIMAX</h2><p id="authSubtitle">برای شروع، اطلاعات حساب خود را وارد کن.</p>
+<form id="authForm">
+<div id="usernameWrap"><label for="authUsername">نام کاربری</label><input id="authUsername" name="username" autocomplete="username" minlength="3" maxlength="32" placeholder="نام کاربری" required></div>
+<label for="authEmail">ایمیل</label><input id="authEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+<div id="phoneWrap"><label for="authPhone">شماره موبایل (اختیاری)</label><input id="authPhone" name="phone" type="tel" autocomplete="tel" placeholder="+98..."></div>
+<label for="authPassword">رمز عبور</label><input id="authPassword" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="حداقل ۸ نویسه" required>
+<div id="confirmWrap"><label for="authConfirm">تکرار رمز عبور</label><input id="authConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="تکرار رمز عبور" required></div>
+<label class="terms" id="termsWrap"><input id="terms" type="checkbox" required><span>قوانین و شرایط استفاده را می‌پذیرم.</span></label>
+<button class="primary-button" id="authSubmit" type="submit">ایجاد حساب و ادامه</button><p class="form-message" id="authMessage" role="status"></p>
+</form><p class="auth-footnote">ورود با Google و تأیید پیامکی پس از تنظیم اطلاعات سرویس‌های مربوطه فعال می‌شود.</p>
+</section></div>
+
+<div class="modal-backdrop" id="settingsBackdrop"><section class="settings-modal"><button class="close-button modal-close" id="settingsClose">×</button><h2>تنظیمات ظاهری</h2><p>پوسته برنامه را انتخاب کن.</p><button class="theme-option" data-theme-choice="blue">مشکی و آبی نئونی</button><button class="theme-option" data-theme-choice="purple">مشکی و بنفش</button></section></div>
+<div class="toast" id="toast" role="status"></div>
+<footer class="site-footer">AIMAX · دستیار هوشمند در حال توسعه</footer>
+</div>
+<script src="/static/app.js"></script>
+</body></html>
