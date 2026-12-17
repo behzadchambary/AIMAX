@@ -1,5 +1,15 @@
+# Python cache
 __pycache__/
 *.py[cod]
+
+# Environment variables
 .env
+.env.*
+
+# Virtual environments
 .venv/
 venv/
+
+# Temporary files
+*.log
+.DS_Store
