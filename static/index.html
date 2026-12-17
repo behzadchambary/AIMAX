@@ -1,54 +1,670 @@
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#070711"><meta name="description" content="AIMAX AI creative workspace">
-  <title>AIMAX — AI Workspace</title><link rel="stylesheet" href="/static/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070711">
+  <meta name="description" content="AIMAX AI creative workspace">
+  <title>AIMAX — AI Workspace</title>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <button id="menuButton" class="icon-btn" aria-label="Open menu">☰</button>
-    <a class="brand" href="#home" aria-label="AIMAX home"><span class="brand-mark">A</span><span><b>AIMAX</b><small>INTELLIGENCE STUDIO</small></span></a>
-    <div class="top-actions"><span id="accountStatus" class="status-pill">Guest mode</span><button id="languageButton" class="icon-btn" aria-label="Switch language">文 / EN</button><button id="loginTop" class="primary small">Sign in</button></div>
-  </header>
-  <div class="shell">
-    <aside id="sidebar" class="sidebar">
-      <div class="side-label">WORKSPACE</div>
-      <button class="nav active" data-panel="home">⌂ <span>Home</span></button>
-      <button class="nav" data-panel="chat">✧ <span>AI Chat</span></button>
-      <button class="nav" data-panel="projects">▣ <span>Projects & History</span></button>
-      <button class="nav" data-panel="marketplace">◇ <span>AIMAX Market</span></button>
-      <div class="side-label">ACCOUNT</div>
-      <button class="nav" data-panel="account">◉ <span>Profile & Account</span></button>
-      <button class="nav" data-panel="transactions">⇄ <span>Transactions</span></button>
-      <button class="nav" data-panel="settings">⚙ <span>Settings</span></button>
-      <button class="nav" data-panel="support">♡ <span>Support</span></button>
-      <button class="nav admin-nav hidden" data-panel="admin">♛ <span>Admin Panel</span></button>
-      <div class="sidebar-bottom"><span class="glow-dot"></span> AIMAX AI <small>Modular workspace</small></div>
-    </aside>
-    <main class="main">
-      <section id="home" class="panel shown">
-        <div class="hero"><div class="eyebrow"><span class="spark">✦</span> YOUR CREATIVE UNIVERSE</div><h1>What ideas do you have<span class="gradient">?</span></h1><p>Imagine more. Create anything. Build your future.</p>
-          <div class="idea-box"><span class="idea-icon">✧</span><input id="ideaInput" placeholder="Describe what you want to create…"><button id="ideaGo" class="primary">Explore idea ↗</button></div>
-          <div class="hint">Explore every tool as a guest. Sign in when you're ready to generate.</div>
-        </div>
-        <div class="section-head"><div><div class="eyebrow">START HERE</div><h2>AI at the center</h2></div><span class="subtle">One assistant. Many capabilities.</span></div>
-        <button class="chat-feature" data-open="chat"><span class="feature-orb">✧</span><span class="feature-copy"><b>AI Chat</b><small>Your intelligent assistant — ask, plan, create and work across AIMAX tools.</small><em>Chat · Create · Analyze · Code · Search</em></span><span class="arrow">↗</span></button>
-        <div class="section-head"><div><div class="eyebrow">EXPLORE</div><h2>All creative tools</h2></div><span class="subtle" id="toolCount">20 tools</span></div>
-        <div id="toolGrid" class="tool-grid"></div>
-        <div class="section-head more-head"><div><div class="eyebrow">YOUR WORKSPACE</div><h2>More AI tools & services</h2></div></div>
-        <div class="more-grid" id="moreGrid"></div>
-      </section>
-      <section id="chat" class="panel"><div class="page-title"><div class="eyebrow">AIMAX ASSISTANT</div><h1>AI Chat</h1><p>Talk through ideas and use connected capabilities from one conversation.</p></div><div id="messages" class="messages"><div class="message assistant">Hello! I'm AIMAX. Tell me what you'd like to work on. Tool integrations become available as their providers are configured.</div></div><form id="chatForm" class="composer"><textarea id="messageInput" rows="1" placeholder="Message AIMAX…" required></textarea><button class="primary" type="submit">Send ↗</button></form><p class="tiny-note" id="chatNote">Sign in is required to send a generation request.</p></section>
-      <section id="toolDetail" class="panel"><button class="back-link" id="backHome">← Back to tools</button><div class="page-title"><div class="eyebrow">AIMAX TOOL</div><h1 id="detailTitle">Tool</h1><p id="detailDescription"></p></div><div class="tool-workspace"><label for="toolPrompt">Describe what you want to make</label><textarea id="toolPrompt" rows="7" placeholder="Write your idea, requirements and details here…"></textarea><div class="workspace-foot"><span class="tiny-note">You can explore and prepare your request as a guest.</span><button id="toolGenerate" class="primary">Continue to create ↗</button></div><div id="toolNotice" class="notice hidden"></div></div></section>
-      <section id="marketplace" class="panel"><div class="page-title"><div class="eyebrow">CREATE · SELL · COLLABORATE</div><h1>AIMAX Market</h1><p>Discover digital products, submit your work for review, or request a custom project.</p></div><div class="settings-card"><h2>Publish a product</h2><p class="subtle">Choose one or more sales routes. Products appear in the marketplace only after administrator approval.</p><form id="marketProductForm"><label>Product title</label><input id="mpTitle" maxlength="160" required placeholder="e.g. Racing game source code"><label>Description</label><textarea id="mpDescription" rows="4" required placeholder="Describe the product, features, requirements and delivery…"></textarea><label>Category</label><select id="mpCategory"><option value="game">Game</option><option value="app">App</option><option value="website">Website / Template</option><option value="source">Source code</option><option value="digital">Digital file</option><option value="service">Service</option></select><label>Price (IRR)</label><input id="mpPrice" type="number" min="0" step="1" value="0"><label>Optional delivery URL (only share files you own)</label><input id="mpDelivery" type="url" placeholder="https://…"><label>Sales routes</label><div class="channel-options"><label><input type="checkbox" name="mpChannel" value="internal" checked> Internal AIMAX Market</label><label><input type="checkbox" name="mpChannel" value="stores"> External stores (Cafe Bazaar / Myket)</label><label><input type="checkbox" name="mpChannel" value="direct"> Direct customer orders</label></div><button class="primary" type="submit">Submit for review</button><p id="mpResult" class="form-message"></p></form></div><div class="section-head"><div><div class="eyebrow">DISCOVER</div><h2>Approved products</h2></div><button class="secondary" id="marketRefresh">Refresh</button></div><div id="marketProducts" class="market-grid">Loading products…</div><div class="settings-card"><h2>Custom project request</h2><p class="subtle">Describe a website, game, app or other service you need.</p><input id="directTitle" placeholder="Project title"><textarea id="directDetails" rows="3" placeholder="Describe your requirements…"></textarea><input id="directBudget" type="number" min="0" placeholder="Optional budget (IRR)"><button class="secondary" id="directSubmit">Submit request</button><p id="directResult" class="form-message"></p></div><div class="settings-card"><h2>My marketplace activity</h2><div id="marketMine">Sign in to view your products and requests.</div></div></section>
-      <section id="projects" class="panel"><div class="page-title"><div class="eyebrow">YOUR WORK</div><h1>Projects & History</h1><p>Your created projects and recent conversations will appear here.</p></div><div class="empty-state">✧<b>Your workspace starts here</b><span>Sign in to keep your work connected to your account.</span></div></section>
-      <section id="account" class="panel"><div class="page-title"><div class="eyebrow">ACCOUNT CENTER</div><h1>Profile & Account</h1><p>Sign in or create your AIMAX account.</p></div><div class="auth-card" id="authCard"><div class="auth-tabs"><button class="auth-tab active" data-auth="login">Sign in</button><button class="auth-tab" data-auth="register">Create account</button></div><form id="authForm"><label id="identityLabel">Username or email</label><input id="identity" autocomplete="username" required placeholder="Your username or email"><div id="emailWrap" class="hidden"><label>Email (optional)</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com"></div><label>Password</label><input id="password" type="password" autocomplete="current-password" minlength="10" required placeholder="At least 10 characters"><button class="primary full" type="submit" id="authSubmit">Sign in</button><p id="authMessage" class="form-message"></p></form></div><div class="profile-card hidden" id="profileCard"><b id="profileName"></b><span id="profileRole"></span><button id="logoutButton" class="secondary">Sign out</button></div></section>
-      <section id="transactions" class="panel"><div class="page-title"><div class="eyebrow">ACCOUNT ACTIVITY</div><h1>Transactions</h1><p>View your own payment transactions. Wallet withdrawals are managed only by administrators.</p></div><div id="transactionList" class="empty-state">Sign in to view your transactions.</div></section>
-      <section id="settings" class="panel"><div class="page-title"><div class="eyebrow">PREFERENCES</div><h1>Settings</h1></div><div class="settings-card"><label>Language</label><button id="languageSetting" class="secondary">English / فارسی</button><label>Voice settings</label><p class="subtle">Voice features require a compatible speech provider and browser permissions.</p><label>Privacy & security</label><p class="subtle">Your account is protected by server-side password hashing and session cookies.</p></div></section>
-      <section id="support" class="panel"><div class="page-title"><div class="eyebrow">HELP CENTER</div><h1>Support Center</h1><p>Choose smart support or contact the AIMAX administrator.</p></div><div class="settings-card"><h2>Chat with AIMAX Support AI</h2><p class="subtle">Get help with your account, subscription and AIMAX tools.</p><div id="supportMessages" class="messages"><div class="message assistant">سلام! چطور می‌توانم کمکتان کنم؟</div></div><form id="supportChatForm" class="composer"><textarea id="supportMessage" rows="2" placeholder="Describe your problem…" required></textarea><button class="primary" type="submit">Send</button></form></div><div class="settings-card"><h2>Contact administrator</h2><p id="supportContactInfo" class="subtle">Contact option loading…</p><a id="supportCall" class="primary hidden" href="#">Call administrator</a></div><div class="settings-card"><h2>Create a support ticket</h2><input id="ticketSubject" placeholder="Subject"><textarea id="ticketMessage" rows="3" placeholder="Explain the problem…"></textarea><button id="ticketCreate" class="secondary">Submit support request</button><div id="ticketResult" class="form-message"></div><h3>Your support history</h3><div id="myTickets"></div></div></section>
-      <section id="admin" class="panel"><div class="page-title"><div class="eyebrow">RESTRICTED AREA</div><h1>Admin Panel</h1><p>Administrator-only account overview and access controls.</p></div><div id="adminContent" class="settings-card">Loading admin overview…</div></section>
-    </main>
+
+<header class="topbar">
+  <button id="menuButton" class="icon-btn" aria-label="Open menu">☰</button>
+
+  <a class="brand" href="#home" aria-label="AIMAX home">
+    <span class="brand-mark">A</span>
+    <span><b>AIMAX</b><small>INTELLIGENCE STUDIO</small></span>
+  </a>
+
+  <div class="top-actions">
+    <span id="accountStatus" class="status-pill">Guest mode</span>
+    <button id="languageButton" class="icon-btn" aria-label="Switch language">文 / EN</button>
+    <button id="loginTop" class="primary small">Sign in</button>
   </div>
-  <script src="/static/app.js" defer></script>
-</body></html>
+</header>
+
+<div class="shell">
+
+  <aside id="sidebar" class="sidebar">
+
+    <div class="side-label">MAIN MENU</div>
+
+    <button class="nav active" data-panel="home">⌂ <span>Home</span></button>
+    <button class="nav" data-panel="chat">✧ <span>AI Chat</span></button>
+    <button class="nav" data-panel="projects">▣ <span>Projects & History</span></button>
+
+    <div class="side-label">AI TOOLS</div>
+
+    <button class="nav" data-panel="tools">✦ <span>All AI Tools</span></button>
+    <button class="nav" data-panel="gameTool">🎮 <span>Game Studio</span></button>
+    <button class="nav" data-panel="websiteTool">🌐 <span>Website Builder</span></button>
+    <button class="nav" data-panel="appTool">▣ <span>App Builder</span></button>
+    <button class="nav" data-panel="imageTool">▧ <span>Image Studio</span></button>
+    <button class="nav" data-panel="videoTool">▷ <span>Video Studio</span></button>
+    <button class="nav" data-panel="audioTool">♫ <span>Music & Voice Studio</span></button>
+    <button class="nav" data-panel="codeTool">⌘ <span>Code Assistant</span></button>
+    <button class="nav" data-panel="contentTool">✎ <span>Content Studio</span></button>
+    <button class="nav" data-panel="fileTool">▤ <span>File Analyzer</span></button>
+    <button class="nav" data-panel="translationTool">文 <span>Translation</span></button>
+    <button class="nav" data-panel="documentTool">▧ <span>Document Creator</span></button>
+    <button class="nav" data-panel="webSearch">⌕ <span>Web Search</span></button>
+    <button class="nav" data-panel="dataAnalysis">▥ <span>Data Analysis</span></button>
+
+    <div class="side-label">WORKSPACE</div>
+
+    <button class="nav" data-panel="workspace">▣ <span>Project Workspace</span></button>
+    <button class="nav" data-panel="marketplace">◇ <span>Store / AIMAX Market</span></button>
+    <button class="nav" data-panel="orders">⇄ <span>Orders & Cooperation</span></button>
+
+    <div class="side-label">ACCOUNT</div>
+
+    <button class="nav" data-panel="account">◉ <span>Profile & Account</span></button>
+    <button class="nav" data-panel="subscriptions">♛ <span>Subscriptions</span></button>
+    <button class="nav" data-panel="transactions">⇄ <span>Transactions</span></button>
+    <button class="nav" data-panel="notifications">♢ <span>Notifications</span></button>
+    <button class="nav" data-panel="support">♡ <span>Support Center</span></button>
+    <button class="nav" data-panel="settings">⚙ <span>Settings</span></button>
+
+    <div class="side-label">ADMINISTRATION</div>
+
+    <button class="nav admin-nav hidden" data-panel="admin">♛ <span>Admin Control Center</span></button>
+
+    <div class="sidebar-bottom">
+      <span class="glow-dot"></span>
+      AIMAX AI
+      <small>Modular workspace</small>
+    </div>
+
+  </aside>
+
+  <main class="main">
+
+    <!-- HOME -->
+    <section id="home" class="panel shown">
+
+      <div class="hero">
+        <div class="eyebrow"><span class="spark">✦</span> YOUR CREATIVE UNIVERSE</div>
+        <h1>What ideas do you have<span class="gradient">?</span></h1>
+        <p>Imagine more. Create anything. Build your future.</p>
+
+        <div class="idea-box">
+          <span class="idea-icon">✧</span>
+          <input id="ideaInput" placeholder="Describe what you want to create…">
+          <button id="ideaGo" class="primary">Explore idea ↗</button>
+        </div>
+
+        <div class="hint">Explore every tool as a guest. Sign in when you're ready to generate.</div>
+      </div>
+
+      <div class="section-head">
+        <div><div class="eyebrow">START HERE</div><h2>AI at the center</h2></div>
+        <span class="subtle">One assistant. Many capabilities.</span>
+      </div>
+
+      <button class="chat-feature" data-open="chat">
+        <span class="feature-orb">✧</span>
+        <span class="feature-copy">
+          <b>AI Chat</b>
+          <small>Your intelligent assistant — ask, plan, create and work across AIMAX tools.</small>
+          <em>Chat · Create · Analyze · Code · Search</em>
+        </span>
+        <span class="arrow">↗</span>
+      </button>
+
+      <div class="section-head">
+        <div><div class="eyebrow">EXPLORE</div><h2>All creative tools</h2></div>
+        <span class="subtle" id="toolCount">20 tools</span>
+      </div>
+
+      <div id="toolGrid" class="tool-grid"></div>
+
+      <div class="section-head more-head">
+        <div><div class="eyebrow">YOUR WORKSPACE</div><h2>More AI tools & services</h2></div>
+      </div>
+
+      <div class="more-grid" id="moreGrid"></div>
+
+    </section>
+
+    <!-- CHAT -->
+    <section id="chat" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">AIMAX ASSISTANT</div>
+        <h1>AI Chat</h1>
+        <p>Talk through ideas and use connected capabilities from one conversation.</p>
+      </div>
+
+      <div id="messages" class="messages">
+        <div class="message assistant">
+          Hello! I'm AIMAX. Tell me what you'd like to work on.
+        </div>
+      </div>
+
+      <form id="chatForm" class="composer">
+        <textarea id="messageInput" rows="1" placeholder="Message AIMAX…" required></textarea>
+        <button class="primary" type="submit">Send ↗</button>
+      </form>
+
+      <p class="tiny-note" id="chatNote">Sign in is required to send a generation request.</p>
+    </section>
+
+    <!-- TOOL DETAIL -->
+    <section id="toolDetail" class="panel">
+      <button class="back-link" id="backHome">← Back to tools</button>
+
+      <div class="page-title">
+        <div class="eyebrow">AIMAX TOOL</div>
+        <h1 id="detailTitle">Tool</h1>
+        <p id="detailDescription"></p>
+      </div>
+
+      <div class="tool-workspace">
+        <label for="toolPrompt">Describe what you want to make</label>
+        <textarea id="toolPrompt" rows="7" placeholder="Write your idea, requirements and details here…"></textarea>
+
+        <div class="workspace-foot">
+          <span class="tiny-note">You can explore and prepare your request as a guest.</span>
+          <button id="toolGenerate" class="primary">Continue to create ↗</button>
+        </div>
+
+        <div id="toolNotice" class="notice hidden"></div>
+      </div>
+    </section>
+
+    <!-- ALL TOOLS -->
+    <section id="tools" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">AI TOOL CENTER</div>
+        <h1>All AI Tools</h1>
+        <p>Explore AIMAX tools and prepare your projects.</p>
+      </div>
+      <div class="tool-grid" id="allToolsGrid"></div>
+    </section>
+
+    <!-- TOOL CATEGORY PANELS -->
+    <section id="gameTool" class="panel">
+      <div class="page-title"><div class="eyebrow">GAME STUDIO</div><h1>Game Builder</h1><p>Create and plan your game projects.</p></div>
+      <div class="tool-workspace"><label>Describe your game</label><textarea id="gamePrompt" rows="7" placeholder="Describe your game idea..."></textarea><button class="primary" data-requires-auth="true">Create Game</button></div>
+    </section>
+
+    <section id="websiteTool" class="panel">
+      <div class="page-title"><div class="eyebrow">WEBSITE BUILDER</div><h1>Website Studio</h1><p>Plan and create websites.</p></div>
+      <div class="tool-workspace"><label>Describe your website</label><textarea id="websitePrompt" rows="7" placeholder="Describe your website..."></textarea><button class="primary" data-requires-auth="true">Create Website</button></div>
+    </section>
+
+    <section id="appTool" class="panel">
+      <div class="page-title"><div class="eyebrow">APP BUILDER</div><h1>App Studio</h1><p>Plan and create applications.</p></div>
+      <div class="tool-workspace"><label>Describe your app</label><textarea id="appPrompt" rows="7" placeholder="Describe your application..."></textarea><button class="primary" data-requires-auth="true">Create App</button></div>
+    </section>
+
+    <section id="imageTool" class="panel">
+      <div class="page-title"><div class="eyebrow">IMAGE STUDIO</div><h1>Image Creator</h1><p>Prepare your image generation request.</p></div>
+      <div class="tool-workspace"><label>Image description</label><textarea id="imagePrompt" rows="7" placeholder="Describe your image..."></textarea><button class="primary" data-requires-auth="true">Generate Image</button></div>
+    </section>
+
+    <section id="videoTool" class="panel">
+      <div class="page-title"><div class="eyebrow">VIDEO STUDIO</div><h1>Video Creator</h1><p>Prepare your video project.</p></div>
+      <div class="tool-workspace"><label>Video description</label><textarea id="videoPrompt" rows="7" placeholder="Describe your video..."></textarea><button class="primary" data-requires-auth="true">Create Video</button></div>
+    </section>
+
+    <section id="audioTool" class="panel">
+      <div class="page-title"><div class="eyebrow">AUDIO STUDIO</div><h1>Music & Voice</h1><p>Prepare music, audio and voice projects.</p></div>
+      <div class="tool-workspace"><label>Audio description</label><textarea id="audioPrompt" rows="7" placeholder="Describe your audio..."></textarea><button class="primary" data-requires-auth="true">Create Audio</button></div>
+    </section>
+
+    <section id="codeTool" class="panel">
+      <div class="page-title"><div class="eyebrow">CODE ASSISTANT</div><h1>Code Studio</h1><p>Prepare programming tasks.</p></div>
+      <div class="tool-workspace"><label>Programming request</label><textarea id="codePrompt" rows="7" placeholder="Describe your coding task..."></textarea><button class="primary" data-requires-auth="true">Continue</button></div>
+    </section>
+
+    <section id="contentTool" class="panel">
+      <div class="page-title"><div class="eyebrow">CONTENT STUDIO</div><h1>Content Creator</h1><p>Prepare your content project.</p></div>
+      <div class="tool-workspace"><label>Content request</label><textarea id="contentPrompt" rows="7" placeholder="Describe your content..."></textarea><button class="primary" data-requires-auth="true">Create Content</button></div>
+    </section>
+
+    <section id="fileTool" class="panel">
+      <div class="page-title"><div class="eyebrow">FILE ANALYZER</div><h1>File Analyzer</h1><p>Analyze and work with your files.</p></div>
+      <div class="tool-workspace"><label>File analysis request</label><textarea id="filePrompt" rows="5" placeholder="What should be analyzed?"></textarea><button class="primary" data-requires-auth="true">Analyze File</button></div>
+    </section>
+
+    <section id="translationTool" class="panel">
+      <div class="page-title"><div class="eyebrow">TRANSLATION</div><h1>Translation Studio</h1><p>Prepare a translation request.</p></div>
+      <div class="tool-workspace"><label>Text to translate</label><textarea id="translationPrompt" rows="7" placeholder="Enter text..."></textarea><button class="primary" data-requires-auth="true">Translate</button></div>
+    </section>
+
+    <section id="documentTool" class="panel">
+      <div class="page-title"><div class="eyebrow">DOCUMENT CREATOR</div><h1>Document Studio</h1><p>Prepare your document.</p></div>
+      <div class="tool-workspace"><label>Document requirements</label><textarea id="documentPrompt" rows="7" placeholder="Describe your document..."></textarea><button class="primary" data-requires-auth="true">Create Document</button></div>
+    </section>
+
+    <section id="webSearch" class="panel">
+      <div class="page-title"><div class="eyebrow">WEB SEARCH</div><h1>Web Search</h1><p>Prepare an online search request.</p></div>
+      <div class="tool-workspace"><label>Search query</label><textarea id="webSearchPrompt" rows="3" placeholder="What do you want to find?"></textarea><button class="primary" data-requires-auth="true">Search</button></div>
+    </section>
+
+    <section id="dataAnalysis" class="panel">
+      <div class="page-title"><div class="eyebrow">DATA ANALYSIS</div><h1>Data Analysis</h1><p>Prepare your analysis task.</p></div>
+      <div class="tool-workspace"><label>Analysis requirements</label><textarea id="dataPrompt" rows="7" placeholder="Describe your analysis..."></textarea><button class="primary" data-requires-auth="true">Analyze</button></div>
+    </section>
+
+    <!-- WORKSPACE -->
+    <section id="workspace" class="panel">
+      <div class="page-title"><div class="eyebrow">PROJECT WORKSPACE</div><h1>Workspace</h1><p>Manage your saved projects and work.</p></div>
+      <div id="workspaceContent" class="settings-card">Sign in to manage your workspace.</div>
+    </section>
+
+    <!-- PROJECTS -->
+    <section id="projects" class="panel">
+      <div class="page-title"><div class="eyebrow">YOUR WORK</div><h1>Projects & History</h1><p>Your created projects and recent conversations will appear here.</p></div>
+      <div class="empty-state">✧<b>Your workspace starts here</b><span>Sign in to keep your work connected to your account.</span></div>
+      </section>
+        <!-- AIMAX MARKET -->
+    <section id="marketplace" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">CREATE · SELL · COLLABORATE</div>
+        <h1>AIMAX Market</h1>
+        <p>Discover digital products, sell your work or request a custom project.</p>
+      </div>
+
+      <div class="settings-card">
+        <h2>Publish a product</h2>
+        <p class="subtle">Products appear after administrator approval.</p>
+
+        <form id="marketProductForm">
+          <label>Product title</label>
+          <input id="mpTitle" maxlength="160" required placeholder="Product title">
+
+          <label>Description</label>
+          <textarea id="mpDescription" rows="4" required placeholder="Describe your product..."></textarea>
+
+          <label>Category</label>
+          <select id="mpCategory">
+            <option value="game">Game</option>
+            <option value="app">App</option>
+            <option value="website">Website / Template</option>
+            <option value="source">Source code</option>
+            <option value="digital">Digital file</option>
+            <option value="service">Service</option>
+          </select>
+
+          <label>Price (IRR)</label>
+          <input id="mpPrice" type="number" min="0" step="1" value="0">
+
+          <label>Optional delivery URL</label>
+          <input id="mpDelivery" type="url" placeholder="https://…">
+
+          <label>Sales routes</label>
+          <div class="channel-options">
+            <label><input type="checkbox" name="mpChannel" value="internal" checked> Internal AIMAX Market</label>
+            <label><input type="checkbox" name="mpChannel" value="stores"> Cafe Bazaar / Myket</label>
+            <label><input type="checkbox" name="mpChannel" value="direct"> Direct customer orders</label>
+          </div>
+
+          <button class="primary" type="submit">Submit for review</button>
+          <p id="mpResult" class="form-message"></p>
+        </form>
+      </div>
+
+      <div class="section-head">
+        <div><div class="eyebrow">DISCOVER</div><h2>Approved products</h2></div>
+        <button class="secondary" id="marketRefresh">Refresh</button>
+      </div>
+
+      <div id="marketProducts" class="market-grid">Loading products…</div>
+
+      <div class="settings-card">
+        <h2>Custom project request</h2>
+        <p class="subtle">Request a custom website, game or application.</p>
+        <input id="directTitle" placeholder="Project title">
+        <textarea id="directDetails" rows="3" placeholder="Describe your requirements…"></textarea>
+        <input id="directBudget" type="number" min="0" placeholder="Optional budget (IRR)">
+        <button class="secondary" id="directSubmit">Submit request</button>
+        <p id="directResult" class="form-message"></p>
+      </div>
+
+      <div class="settings-card">
+        <h2>My marketplace activity</h2>
+        <div id="marketMine">Sign in to view your products and requests.</div>
+      </div>
+    </section>
+
+    <!-- ORDERS -->
+    <section id="orders" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">ORDERS & COOPERATION</div>
+        <h1>My Orders</h1>
+        <p>Manage your purchases, projects and cooperation requests.</p>
+      </div>
+      <div id="ordersContent" class="settings-card">Sign in to view your orders.</div>
+    </section>
+
+    <!-- SUBSCRIPTIONS -->
+    <section id="subscriptions" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">AIMAX MEMBERSHIP</div>
+        <h1>Choose Your Plan</h1>
+        <p>Choose the subscription that matches your needs.</p>
+      </div>
+
+      <div class="settings-card">
+        <h2>Your current subscription</h2>
+        <div id="currentSubscription">Sign in to view your subscription.</div>
+      </div>
+
+      <div class="subscription-grid">
+
+        <div class="settings-card subscription-card">
+          <div class="eyebrow">STARTER</div>
+          <h2>Free</h2>
+          <h3>Free</h3>
+          <p>Essential AI features with usage limits.</p>
+          <ul>
+            <li>Basic AI Chat</li>
+            <li>Limited AI requests</li>
+            <li>Explore available tools</li>
+            <li>Basic workspace</li>
+          </ul>
+          <button class="secondary" data-plan="free">Choose Free</button>
+        </div>
+
+        <div class="settings-card subscription-card">
+          <div class="eyebrow">ADVANCED</div>
+          <h2>Pro</h2>
+          <h3 id="proPrice">Price set by administrator</h3>
+          <p>More tools and higher usage limits.</p>
+          <ul>
+            <li>Advanced AI tools</li>
+            <li>Higher request limits</li>
+            <li>Advanced content creation</li>
+            <li>Project workspace</li>
+          </ul>
+          <button class="primary" data-plan="pro">Choose Pro</button>
+        </div>
+
+        <div class="settings-card subscription-card">
+          <div class="eyebrow">ULTIMATE</div>
+          <h2>Premium</h2>
+          <h3 id="premiumPrice">Price set by administrator</h3>
+          <p>Expanded access to AIMAX capabilities.</p>
+          <ul>
+            <li>Extended AI tool access</li>
+            <li>Higher usage limits</li>
+            <li>Advanced project features</li>
+            <li>Priority processing where available</li>
+          </ul>
+          <button class="primary" data-plan="premium">Choose Premium</button>
+        </div>
+
+      </div>
+
+      <div class="settings-card">
+        <h2>Subscription duration</h2>
+        <label for="subscriptionDuration">Choose duration</label>
+        <select id="subscriptionDuration">
+          <option value="1_week">1 Week</option>
+          <option value="2_weeks">2 Weeks</option>
+          <option value="3_weeks">3 Weeks</option>
+          <option value="1_month">1 Month</option>
+        </select>
+        <p class="subtle">Final prices and available plans are controlled by the administrator.</p>
+        <div id="subscriptionResult" class="form-message"></div>
+      </div>
+
+      <div class="settings-card">
+        <h2>Payment information</h2>
+        <p>Payment will be processed through the configured official payment gateway.</p>
+        <p class="subtle">A subscription is activated only after the server verifies the payment.</p>
+        <div id="subscriptionPaymentStatus"></div>
+      </div>
+    </section>
+
+    <!-- ACCOUNT -->
+    <section id="account" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">ACCOUNT CENTER</div>
+        <h1>Profile & Account</h1>
+        <p>Sign in or create your AIMAX account.</p>
+      </div>
+
+      <div class="auth-card" id="authCard">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth="login">Sign in</button>
+          <button class="auth-tab" data-auth="register">Create account</button>
+        </div>
+
+        <form id="authForm">
+          <label id="identityLabel">Username or email</label>
+          <input id="identity" autocomplete="username" required placeholder="Your username or email">
+
+          <div id="emailWrap" class="hidden">
+            <label>Email (optional)</label>
+            <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+          </div>
+
+          <label>Password</label>
+          <input id="password" type="password" autocomplete="current-password" minlength="10" required placeholder="At least 10 characters">
+
+          <button class="primary full" type="submit" id="authSubmit">Sign in</button>
+          <p id="authMessage" class="form-message"></p>
+        </form>
+      </div>
+
+      <div class="profile-card hidden" id="profileCard">
+        <b id="profileName"></b>
+        <span id="profileRole"></span>
+        <button id="logoutButton" class="secondary">Sign out</button>
+      </div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section id="transactions" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">ACCOUNT ACTIVITY</div>
+        <h1>Transactions</h1>
+        <p>View your own payment transactions.</p>
+      </div>
+      <div id="transactionList" class="empty-state">Sign in to view your transactions.</div>
+    </section>
+
+    <!-- NOTIFICATIONS -->
+    <section id="notifications" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">UPDATES</div>
+        <h1>Notifications</h1>
+        <p>View important AIMAX updates and account notifications.</p>
+      </div>
+      <div id="notificationList" class="settings-card">Sign in to view notifications.</div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="settings" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">PREFERENCES</div>
+        <h1>Settings</h1>
+      </div>
+
+      <div class="settings-card">
+        <label>Language</label>
+        <button id="languageSetting" class="secondary">English / فارسی</button>
+
+        <label>Voice settings</label>
+        <p class="subtle">Voice features require a compatible speech provider and browser permissions.</p>
+
+        <label>Privacy & security</label>
+        <p class="subtle">Your account is protected by server-side password hashing and session cookies.</p>
+      </div>
+    </section>
+
+    <!-- SUPPORT -->
+    <section id="support" class="panel">
+      <div class="page-title">
+        <div class="eyebrow">HELP CENTER</div>
+        <h1>Support Center</h1>
+        <p>Choose smart support or contact the AIMAX administrator.</p>
+      </div>
+
+      <div class="settings-card">
+        <h2>Chat with AIMAX Support AI</h2>
+        <p class="subtle">Get help with your account, subscription and AIMAX tools.</p>
+
+        <div id="supportMessages" class="messages">
+          <div class="message assistant">Hello! How can I help you?</div>
+        </div>
+
+        <form id="supportChatForm" class="composer">
+          <textarea id="supportMessage" rows="2" placeholder="Describe your problem…" required></textarea>
+          <button class="primary" type="submit">Send</button>
+        </form>
+      </div>
+
+      <div class="settings-card">
+        <h2>Contact administrator</h2>
+        <p id="supportContactInfo" class="subtle">Contact option loading…</p>
+        <a id="supportCall" class="primary hidden" href="#">Call administrator</a>
+      </div>
+
+      <div class="settings-card">
+        <h2>Create a support ticket</h2>
+        <input id="ticketSubject" placeholder="Subject">
+        <textarea id="ticketMessage" rows="3" placeholder="Explain the problem…"></textarea>
+        <button id="ticketCreate" class="secondary">Submit support request</button>
+        <div id="ticketResult" class="form-message"></div>
+        <h3>Your support history</h3>
+        <div id="myTickets"></div>
+      </div>
+    </section>
+
+    <!-- ADMIN CONTROL CENTER -->
+    <section id="admin" class="panel">
+
+      <div class="page-title">
+        <div class="eyebrow">RESTRICTED AREA</div>
+        <h1>Admin Control Center</h1>
+        <p>Central management of AIMAX services, users, payments and settings.</p>
+      </div>
+
+      <div id="adminContent" class="settings-card">
+        Loading admin overview…
+      </div>
+
+      <div class="section-head">
+        <div><div class="eyebrow">ADMINISTRATION</div><h2>Management Center</h2></div>
+      </div>
+
+      <div class="more-grid" id="adminModules">
+
+        <button class="settings-card" data-admin-module="dashboard">
+          <h3>▦ Dashboard</h3>
+          <p>Users, activity, income and platform statistics.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="users">
+          <h3>◉ User Management</h3>
+          <p>Manage accounts, access, restrictions and user activity.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="subscriptions">
+          <h3>♛ Subscription Management</h3>
+          <p>Configure Free, Pro and Premium plans, prices and durations.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="free-premium">
+          <h3>✦ Free Premium Access</h3>
+          <p>Grant, customize and revoke selected users' premium access.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="tools">
+          <h3>⚙ AI Tools Management</h3>
+          <p>Manage tool availability, limits and access permissions.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="models">
+          <h3>✧ AI Models & Providers</h3>
+          <p>Configure AI providers, models and fallback settings.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="marketplace">
+          <h3>◇ AIMAX Market</h3>
+          <p>Manage products, approvals, commissions and marketplace activity.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="orders">
+          <h3>⇄ Orders & Cooperation</h3>
+          <p>Manage purchases, direct orders and customer projects.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="stores">
+          <h3>▣ Cafe Bazaar & Myket</h3>
+          <p>Manage store publication requests and release tracking.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="payments">
+          <h3>💳 Payment Management</h3>
+          <p>Configure payment gateways and inspect verified transactions.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="wallet">
+          <h3>▤ Admin Wallet</h3>
+          <p>Manage administrator balance, revenue and withdrawal records.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="files">
+          <h3>▧ File Management</h3>
+          <p>Manage uploads, secure storage and buyer downloads.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="support">
+          <h3>♡ Support Management</h3>
+          <p>Configure Support AI, tickets and administrator contact details.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="notifications">
+          <h3>♢ Notifications</h3>
+          <p>Send announcements and manage platform notifications.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="reports">
+          <h3>▥ Reports & Analytics</h3>
+          <p>Review platform performance, revenue and activity reports.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="security">
+          <h3>🔒 Security & Permissions</h3>
+          <p>Manage administrator access, audit logs and security controls.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="language">
+          <h3>文 Language Management</h3>
+          <p>Manage language settings and interface translations.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="general">
+          <h3>⚙ General Settings</h3>
+          <p>Configure global platform settings and service availability.</p>
+        </button>
+
+        <button class="settings-card" data-admin-module="admin-ai">
+          <h3>✧ Admin AI Assistant</h3>
+          <p>AI assistance for authorized platform administration.</p>
+        </button>
+
+      </div>
+
+      <div class="settings-card">
+        <h2>Admin module workspace</h2>
+        <div id="adminModuleContent">
+          Select a management section to view its controls.
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+</div>
+
+<script src="/static/app.js" defer></script>
+</body>
+        </html>
+      
