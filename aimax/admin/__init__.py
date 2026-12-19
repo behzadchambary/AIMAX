@@ -1,1 +1,1 @@
-"""Twenty modular AIMAX administration sections."""
+"""Admin module: AI Tools."""
