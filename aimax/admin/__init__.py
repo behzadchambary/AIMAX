@@ -1,1 +1,1 @@
-"""Admin module: Appearance."""
+"""Twenty modular AIMAX administration sections."""
