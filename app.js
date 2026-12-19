@@ -1,5 +1,0 @@
-const items=[["✧","AI Chat"],["▣","Game Studio"],["⌘","Website Builder"],["▤","App Builder"],["▧","Image Studio"],["▶","Video Studio"],["♫","Music & Voice"],["✎","Content Studio"],["</>","Code Assistant"],["▱","File Analyzer"],["⌕","Web Search"],["▥","Data Analysis"],["▦","OCR"],["⟳","AI Workflow"],["⇩","Export Center"],["◈","Smart Memory"],["◇","Model Center"],["文","Translation"],["▤","Document Creator"],["♧","Notification Center"]];
-document.getElementById("tools").innerHTML=items.map(x=>`<article class="tile"><b>${x[0]}</b><strong>${x[1]}</strong></article>`).join("");
-document.getElementById("menu").onclick=()=>document.getElementById("sidebar").classList.toggle("open");
-let fa=false;document.getElementById("lang").onclick=()=>{fa=!fa;document.documentElement.lang=fa?"fa":"en";document.documentElement.dir=fa?"rtl":"ltr";document.querySelector(".hero h1").textContent=fa?"چه ایده‌ای در ذهن داری؟":"What ideas do you have?";};
-document.getElementById("send").onclick=()=>alert("اتصال سرویس هوش مصنوعی هنوز تنظیم نشده است؛ پیامی ارسال نشد.");
