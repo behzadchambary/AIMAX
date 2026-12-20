@@ -1,0 +1,1 @@
+"""AIMAX projects package."""
