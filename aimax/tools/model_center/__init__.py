@@ -1,0 +1,1 @@
+"""AIMAX Model Center module."""
