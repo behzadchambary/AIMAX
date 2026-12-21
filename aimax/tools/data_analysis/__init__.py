@@ -1,0 +1,1 @@
+"""AIMAX Data Analysis module."""
