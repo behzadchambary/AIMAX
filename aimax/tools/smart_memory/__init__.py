@@ -1,1 +1,0 @@
-"""AIMAX Smart Memory module."""

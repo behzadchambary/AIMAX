@@ -1,1 +1,0 @@
-"""AIMAX Game Studio module."""

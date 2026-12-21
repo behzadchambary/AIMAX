@@ -1,1 +1,0 @@
-"""AIMAX Translation module."""

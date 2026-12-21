@@ -1,1 +1,0 @@
-"""AIMAX Content Studio module."""

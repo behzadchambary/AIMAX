@@ -1,1 +1,0 @@
-"""AIMAX Web Search module."""

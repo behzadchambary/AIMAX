@@ -1,1 +1,0 @@
-"""AIMAX AI Chat module."""

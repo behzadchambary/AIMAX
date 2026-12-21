@@ -1,1 +1,0 @@
-"""AIMAX Image Studio module."""
