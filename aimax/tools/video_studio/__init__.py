@@ -1,0 +1,1 @@
+"""AIMAX Video Studio module."""
