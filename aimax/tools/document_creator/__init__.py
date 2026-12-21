@@ -1,0 +1,1 @@
+"""AIMAX Document Creator module."""
