@@ -1,0 +1,1 @@
+"""AIMAX Notification Center module."""
