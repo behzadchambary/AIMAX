@@ -1,0 +1,1 @@
+"""AIMAX File Analyzer module."""
