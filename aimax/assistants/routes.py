@@ -56,7 +56,7 @@ def specialist_assistant(tool_code):
             session["chat_mood_reconcile"] = False
             return jsonify({"ok": True, "sulking": True, "remaining": 300,
                             "message": "اِ! با من این‌طوری صحبت می‌کنی؟ من با تو به مدت ۵ دقیقه قهر هستم 😤"}), 200
-    uid = session.get("user_id")
+    uid = session.get("user_id") or session.get("_user_id")
     if not uid:
         return jsonify({"ok": False, "error": "Please sign in."}), 401
     appearance = AdminAppearance.query.first()
