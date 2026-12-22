@@ -1,4 +1,32 @@
 <!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#070910"><meta name="csrf-token" content="{{ csrf_token() }}"><title>AIMAX — AI Workspace</title><link rel="icon" type="image/png" href="/static/images/aimax-logo.png"><link rel="apple-touch-icon" href="/static/images/aimax-logo.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/static/css/app.css?v=20261223-1"></head>
 <body><div class="shell"><aside class="sidebar" id="sidebar"><div class="brand"><img src="/static/images/aimax-logo.png" alt="AIMAX logo"><span>AIMAX</span></div><nav id="navigation"><a href="#home" data-page="home" class="active">⌂ <span data-i18n="home">Home</span></a><a href="#chat" data-page="chat">✧ <span>AI Chat</span></a><a href="#tools" data-page="tools">▦ <span data-i18n="tools">All tools</span></a><a href="#market" data-page="market">◇ <span>AIMAX Market</span></a><a href="#account" data-page="account">◉ <span data-i18n="account">Account</span></a><a href="#subscription" data-page="subscription">♢ <span data-i18n="subscription">Subscription</span></a><a href="#transactions" data-page="transactions">⇄ <span data-i18n="transactions">Transactions</span></a><a href="#support" data-page="support">? <span data-i18n="support">Support</span></a><a href="#projects" data-page="projects">▣ <span data-i18n="projects">Projects</span></a><a href="#wallet" data-page="wallet">◈ <span>Wallet & Revenue</span></a><a href="#settings" data-page="settings">⚙ <span>Settings</span></a><a href="#admin" data-page="admin">⚙ <span>Admin panel</span></a></nav><button id="lang">English / فارسی</button></aside>
-<main><header><button id="menu" aria-label="Menu">☰</button><span>AIMAX WORKSPACE</span><small>CREATIVE INTELLIGENCE</small></header><div id="view"></div><footer>AI services, payments, persistent storage and external publishing activate only after their real integrations are configured.</footer></main></div><script src="/static/js/app.js?v=20261223-1"></script></body></html>
+<main><header><button id="menu" aria-label="Menu">☰</button><span>AIMAX WORKSPACE</span><small>CREATIVE INTELLIGENCE</small></header><div id="view"></div><footer>AI services, payments, persistent storage and external publishing activate only after their real integrations are configured.</footer></main></div><script src="/static/js/app.js?v=20261223-1"></script>
+<script>
+/* Defensive boot recovery: keep the workspace usable if the main bundle fails to initialize. */
+window.setTimeout(function(){
+  var view=document.getElementById('view');
+  if(!view || view.children.length) return;
+  if(typeof window.render==='function'){
+    try{window.render('home');}catch(e){}
+    if(view.children.length) return;
+  }
+  var items=[
+    ['AI Chat','chat'],['Game Studio','game_studio'],['Website Builder','website_builder'],['App Builder','app_builder'],
+    ['Image Studio','image_studio'],['Video Studio','video_studio'],['Music & Voice','music_voice'],['Content Studio','content_studio'],
+    ['Code Assistant','code_assistant'],['File Analyzer','file_analyzer'],['Web Search','web_search'],['Data Analysis','data_analysis'],
+    ['OCR Studio','ocr'],['AI Workflow','workflow'],['Export Center','export_center'],['Smart Memory','smart_memory'],
+    ['Model Center','model_center'],['Translation Studio','translation'],['Document Creator','document_creator'],['Notification Center','notification_center'],
+    ['3D Studio','three_d_studio'],['Design Studio','design_studio'],['Marketing Studio','marketing_studio'],['Presentation Studio','presentation_studio'],
+    ['Character Studio','character_studio'],['Animation Studio','animation_studio'],['AI Agent Studio','ai_agent_studio'],['Database Studio','database_studio']
+  ];
+  view.innerHTML='<section class="hero"><p class="eyebrow">AIMAX INTELLIGENCE PLATFORM</p><h1>What ideas do you have?</h1><p class="muted">Workspace recovery view. Reload the page if tools do not open.</p></section><div class="section-heading"><h2>All AIMAX tools</h2></div><div class="grid tool-grid">'+items.map(function(x){return '<a class="tile" href="#'+x[1]+'" data-recovery-page="'+x[1]+'"><strong>'+x[0]+'</strong><span class="tile-arrow">↗</span></a>';}).join('')+'</div>';
+  var menu=document.getElementById('menu'),sidebar=document.getElementById('sidebar');
+  if(menu&&sidebar) menu.onclick=function(){sidebar.classList.toggle('open');};
+  view.addEventListener('click',function(e){
+    var a=e.target.closest('[data-recovery-page]');if(!a)return;
+    e.preventDefault();location.hash=a.dataset.recoveryPage;
+    view.innerHTML='<section class="hero"><h1>'+a.textContent.trim()+'</h1><p class="muted">The main application controller did not initialize. Reload AIMAX to retry.</p><a href="#home">Back to home</a></section>';
+  });
+},1200);
+</script></body></html>
