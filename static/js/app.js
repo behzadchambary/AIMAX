@@ -255,6 +255,33 @@ function applyLanguage(){
  document.querySelectorAll('[placeholder]').forEach(el=>{const val=el.getAttribute('placeholder');if(fa&&translations[val])el.setAttribute('placeholder',translations[val]);else if(!fa){const en=Object.keys(translations).find(k=>translations[k]===val);if(en)el.setAttribute('placeholder',en);}});
  document.getElementById('lang').textContent=fa?'English':'فارسی';
 }
+// Keep localization applied to content rendered after navigation and API updates.
+const aimaxI18nObserver = new MutationObserver(records => {
+ if (!fa) return;
+ for (const record of records) {
+  if (record.type === 'characterData') {
+   const raw=record.target.nodeValue, key=raw.trim();
+   if (translations[key]) record.target.nodeValue=raw.replace(key,translations[key]);
+  }
+  for (const added of record.addedNodes || []) {
+   if (added.nodeType===Node.TEXT_NODE) {
+    const raw=added.nodeValue, key=raw.trim();
+    if (translations[key]) added.nodeValue=raw.replace(key,translations[key]);
+   } else if (added.nodeType===Node.ELEMENT_NODE) {
+    const walker=document.createTreeWalker(added,NodeFilter.SHOW_TEXT);let n;
+    while(n=walker.nextNode()){const raw=n.nodeValue,key=raw.trim();if(translations[key])n.nodeValue=raw.replace(key,translations[key]);}
+    if(added.matches?.('[placeholder],[title],[aria-label]')) localizeAttributes(added);
+    added.querySelectorAll?.('[placeholder],[title],[aria-label]').forEach(localizeAttributes);
+   }
+  }
+ }
+});
+function localizeAttributes(el){
+ for(const attr of ['placeholder','title','aria-label']){
+  const value=el.getAttribute(attr);if(value&&translations[value])el.setAttribute(attr,translations[value]);
+ }
+}
+aimaxI18nObserver.observe(document.querySelector('.shell'),{subtree:true,childList:true,characterData:true});
 document.getElementById('lang').onclick=()=>{fa=!fa;localStorage.setItem('aimax-language',fa?'fa':'en');render(location.hash.replace('#','')||'home');applyLanguage();};
 const originalRender=render;
 render=function(page='home',sub=''){originalRender(page,sub);applyLanguage();};
