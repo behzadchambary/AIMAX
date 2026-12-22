@@ -58,3 +58,11 @@ class MarketplaceCommission(db.Model):
     platform_percent = db.Column(db.Float, nullable=False, default=10.0)
     seller_percent = db.Column(db.Float, nullable=False, default=90.0)
     updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class AdminAppearance(db.Model):
+    __tablename__ = "admin_appearance"
+    id = db.Column(db.Integer, primary_key=True)
+    settings = db.Column(db.JSON, nullable=False, default=dict)
+    tools = db.Column(db.JSON, nullable=False, default=list)
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
