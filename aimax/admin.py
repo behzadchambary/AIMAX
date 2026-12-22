@@ -47,3 +47,42 @@ def users():
                    users=[{"id": x.id, "name": x.display_name, "email": x.email,
                            "role": x.role, "active": x.is_active,
                            "created_at": x.created_at.isoformat()} for x in rows])
+
+
+@admin_bp.post("/users/<int:user_id>/status")
+def update_user_status(user_id):
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    target = db.session.get(User, user_id)
+    if not target:
+        return jsonify(ok=False, error="User not found."), 404
+    if target.role == "owner" or target.id == actor.id:
+        return jsonify(ok=False, error="You cannot suspend an owner or your own account."), 403
+    if actor.role != "owner" and target.role == "admin":
+        return jsonify(ok=False, error="Only the owner can manage administrator accounts."), 403
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data.get("active"), bool):
+        return jsonify(ok=False, error="A boolean active value is required."), 400
+    target.is_active = data["active"]
+    db.session.commit()
+    return jsonify(ok=True, user={"id": target.id, "active": target.is_active})
+
+
+@admin_bp.delete("/users/<int:user_id>")
+def delete_user(user_id):
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    target = db.session.get(User, user_id)
+    if not target:
+        return jsonify(ok=False, error="User not found."), 404
+    if target.role == "owner" or target.id == actor.id:
+        return jsonify(ok=False, error="You cannot delete an owner or your own account."), 403
+    if actor.role != "owner" and target.role == "admin":
+        return jsonify(ok=False, error="Only the owner can delete administrator accounts."), 403
+    if target.role == "admin" and actor.role != "owner":
+        return jsonify(ok=False, error="Only the owner can delete administrator accounts."), 403
+    db.session.delete(target)
+    db.session.commit()
+    return jsonify(ok=True, deleted_user_id=user_id)
