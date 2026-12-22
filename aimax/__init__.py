@@ -5,6 +5,7 @@ from .assistants.routes import assistants_bp
 from .auth import auth_bp
 from .workspaces import workspace_bp
 from .models import User
+from .admin import admin_bp
 
 
 def create_app(config_object=None):
@@ -44,14 +45,7 @@ def create_app(config_object=None):
     app.register_blueprint(assistants_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(workspace_bp)
-
-    @app.get("/api/admin/overview")
-    def admin_overview():
-        from flask import session
-        user = db.session.get(User, session.get("user_id")) if session.get("user_id") else None
-        if not user or user.role not in ("owner", "admin"):
-            return jsonify({"ok": False, "error": "Administrator access required."}), 403 if user else 401
-        return jsonify({"ok": True, "user": {"email": user.email, "role": user.role}, "sections": 21})
+    app.register_blueprint(admin_bp)
 
     @app.before_request
     def ensure_auth_tables():
