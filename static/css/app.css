@@ -161,7 +161,7 @@ html,body,button,input,textarea,select{font-family:"Noto Sans Arabic","Noto Sans
 @media(max-width:360px){#view .recovery-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.recovery-tile{padding:10px;min-height:118px}.recovery-tile strong{font-size:12px}}
 
 /* AIMAX polish: exactly two tools per row and a readable pixel-accent identity */
-@import url('https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap');
+
 #view .tool-grid,#view .recovery-tool-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px}
 #view .tool-grid .tile{min-width:0}
 body{font-family:"Noto Sans Arabic","Noto Sans",system-ui,sans-serif}
