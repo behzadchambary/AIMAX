@@ -280,3 +280,10 @@ def save_appearance():
     row.settings = clean; row.tools = normalized
     db.session.commit()
     return jsonify(ok=True, settings=clean, tools=normalized)
+
+
+@admin_bp.get("/public-appearance")
+def public_appearance():
+    row = AdminAppearance.query.first()
+    return jsonify(ok=True, settings=(row.settings or {}) if row else {},
+                   tools=[x for x in (row.tools or []) if x.get("enabled", True)] if row else [])
