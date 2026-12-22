@@ -4,7 +4,7 @@ from .extensions import db, migrate, csrf
 from .assistants.routes import assistants_bp
 from .auth import auth_bp
 from .workspaces import workspace_bp
-from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission, AdminAppearance
+from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission, AdminAppearance, UsageRecord
 from .admin import admin_bp
 from .personal import personal_bp
 
