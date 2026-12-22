@@ -159,3 +159,20 @@ html,body,button,input,textarea,select{font-family:"Noto Sans Arabic","Noto Sans
 .home-spotlight button{white-space:nowrap}
 @media(max-width:700px){#view .recovery-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.home-spotlight{align-items:flex-start;flex-wrap:wrap;padding:14px}.home-spotlight>div{flex:1}.home-spotlight button{margin-inline-start:60px}}
 @media(max-width:360px){#view .recovery-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.recovery-tile{padding:10px;min-height:118px}.recovery-tile strong{font-size:12px}}
+
+/* AIMAX polish: exactly two tools per row and a readable pixel-accent identity */
+@import url('https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap');
+#view .tool-grid,#view .recovery-tool-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px}
+#view .tool-grid .tile{min-width:0}
+body{font-family:"Noto Sans Arabic","Noto Sans",system-ui,sans-serif}
+.brand,.eyebrow,.news-heading h2{font-family:"Silkscreen","Noto Sans Arabic",sans-serif;letter-spacing:.04em}
+.news-panel{margin:26px 0 34px;padding:20px;border:1px solid #3b3564;border-radius:20px;background:linear-gradient(135deg,#11162b,#211938);box-shadow:0 12px 35px #0003}
+.news-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.news-heading h2{font-size:clamp(16px,2vw,22px);margin:0}
+.live-dot{font-size:11px;color:#82e7c0;letter-spacing:.12em}
+.news-item{padding:13px 0;border-top:1px solid #35304f}
+.news-item a{color:#a8dcff;font-weight:700;text-decoration:none}
+.news-item a:hover{text-decoration:underline}
+.news-item p{margin:5px 0;color:var(--muted);font-size:13px;line-height:1.7}
+.news-item small{color:#8584a5;font-size:11px}
+@media(max-width:760px){#view .tool-grid,#view .recovery-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.news-panel{padding:14px}}
