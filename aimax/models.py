@@ -23,3 +23,30 @@ class User(db.Model):
     @property
     def is_anonymous(self): return False
     def get_id(self): return str(self.id)
+
+
+class SubscriptionPlan(db.Model):
+    __tablename__ = "subscription_plans"
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(48), unique=True, nullable=False, index=True)
+    title = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text, nullable=False, default="")
+    price_toman = db.Column(db.Integer, nullable=False, default=0)
+    duration_days = db.Column(db.Integer, nullable=False, default=30)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    features = db.Column(db.JSON, nullable=False, default=list)
+    limits = db.Column(db.JSON, nullable=False, default=dict)
+    checkout_url = db.Column(db.String(1000), nullable=False, default="")
+    payment_instructions = db.Column(db.Text, nullable=False, default="")
+    sort_order = db.Column(db.Integer, nullable=False, default=0)
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class InterfaceLanguage(db.Model):
+    __tablename__ = "interface_languages"
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(12), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    is_default = db.Column(db.Boolean, nullable=False, default=False)
+    translations = db.Column(db.JSON, nullable=False, default=dict)
