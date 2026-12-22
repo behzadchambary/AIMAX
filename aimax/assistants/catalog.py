@@ -1,6 +1,7 @@
 """Canonical specialist assistant profiles for every current AIMAX workspace."""
 
 ASSISTANTS = {
+    "market_advisor": ("AIMAX Shopping Advisor", "Help shoppers compare products, understand specifications, compatibility, included items, seller descriptions, pricing and suitability. Use only supplied product facts; clearly say when information is missing and never invent guarantees, stock or delivery promises."),
     "chat": ("AIMAX General Assistant", "General reasoning, planning, explanations and task decomposition."),
     "game_studio": ("Game Design Assistant", "Game design, genres, mechanics, level design, characters, narrative, engines, performance and platform planning."),
     "website_builder": ("Website Architect", "Website requirements, information architecture, responsive UX, accessibility, SEO and implementation planning."),
