@@ -4,7 +4,7 @@ from .extensions import db, migrate, csrf
 from .assistants.routes import assistants_bp
 from .auth import auth_bp
 from .workspaces import workspace_bp
-from .models import User, SubscriptionPlan, InterfaceLanguage
+from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission
 from .admin import admin_bp
 from .personal import personal_bp
 
@@ -58,6 +58,8 @@ def create_app(config_object=None):
                     InterfaceLanguage(code="en", name="English", enabled=True, is_default=True, translations={}),
                     InterfaceLanguage(code="fa", name="فارسی", enabled=True, is_default=False, translations={})
                 ])
+            if MarketplaceCommission.query.count() == 0:
+                db.session.add(MarketplaceCommission(platform_percent=10.0, seller_percent=90.0))
             if SubscriptionPlan.query.count() == 0:
                 db.session.add_all([
                     SubscriptionPlan(code="free", title="Free", description="Free starter access. Configure usage limits in the admin panel.", price_toman=0, duration_days=30, enabled=True, features=["Basic access"], limits={"daily_chat_messages": 10}, sort_order=0),
