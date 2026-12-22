@@ -100,3 +100,9 @@ html[dir=rtl] .sidebar{border-left:1px solid #292744;border-right:0}html[dir=rtl
 .composer-icon{width:43px;height:43px;min-width:43px;padding:0;border-radius:14px;background:linear-gradient(145deg,#292d52,#33224e);color:#9bdfff;font-size:22px}
 #chatSulkingTimer{margin-top:10px;text-align:center;font-weight:800;border-color:#9b7cff}
 @media(max-width:700px){#view:has(#chatLog){min-height:calc(100dvh - 110px)}#view:has(#chatLog)>.panel{min-height:65vh;padding:12px}#chatLog{min-height:48vh}.aimax-chat-composer{gap:5px;padding:7px}.composer-icon{width:38px;min-width:38px;height:38px}.aimax-chat-composer .primary{padding:9px 10px;font-size:12px}}
+
+.market-advisor{border-color:#51477d;background:linear-gradient(145deg,#171a31,#20152e)}
+.market-advisor .chat-log{min-height:110px;max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:10px 0}
+.market-advisor .aimax-chat-composer{display:flex;align-items:flex-end;gap:8px;padding:9px;border:1px solid #514a78;border-radius:20px;background:#171629}
+.market-advisor .aimax-chat-composer .field{flex:1;min-width:0;margin:0;min-height:46px;background:transparent;border:0}
+.admin-plan-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #ffffff18}
