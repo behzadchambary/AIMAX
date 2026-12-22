@@ -23,7 +23,8 @@ def run_tool(tool_code):
     if not isinstance(styles, list): styles = []
     context = {"selected_styles": ", ".join(str(x)[:80] for x in styles[:20]),
                "project_goal": description[:1500], "dimension": str(data.get("dimension", "auto"))[:30],
-               "quality": str(data.get("quality", "high"))[:30], "engine": str(data.get("engine", ""))[:50], "platform": str(data.get("platform", ""))[:50], "camera": str(data.get("camera", ""))[:50], "player_mode": str(data.get("player_mode", ""))[:50],\n               "tool_settings": data.get("tool_settings", {}) if isinstance(data.get("tool_settings", {}), dict) else {}}
+               "quality": str(data.get("quality", "high"))[:30], "engine": str(data.get("engine", ""))[:50], "platform": str(data.get("platform", ""))[:50], "camera": str(data.get("camera", ""))[:50], "player_mode": str(data.get("player_mode", ""))[:50],
+               "tool_settings": data.get("tool_settings", {}) if isinstance(data.get("tool_settings", {}), dict) else {}}
     prompt = ("Prepare a detailed, actionable production specification for this AIMAX workspace. "
               "Do not claim that files or media have been generated. Return steps, deliverables, "
               "technical requirements and any missing inputs.\n\n" + description)
