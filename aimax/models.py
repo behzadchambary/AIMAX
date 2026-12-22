@@ -50,3 +50,11 @@ class InterfaceLanguage(db.Model):
     enabled = db.Column(db.Boolean, nullable=False, default=True)
     is_default = db.Column(db.Boolean, nullable=False, default=False)
     translations = db.Column(db.JSON, nullable=False, default=dict)
+
+
+class MarketplaceCommission(db.Model):
+    __tablename__ = "marketplace_commission"
+    id = db.Column(db.Integer, primary_key=True)
+    platform_percent = db.Column(db.Float, nullable=False, default=10.0)
+    seller_percent = db.Column(db.Float, nullable=False, default=90.0)
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
