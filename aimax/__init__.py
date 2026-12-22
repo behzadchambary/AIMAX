@@ -2,6 +2,9 @@
 from flask import Flask, jsonify, render_template
 from .extensions import db, migrate, csrf
 from .assistants.routes import assistants_bp
+from .auth import auth_bp
+from .workspaces import workspace_bp
+from .models import User
 
 
 def create_app(config_object=None):
@@ -35,6 +38,37 @@ def create_app(config_object=None):
     migrate.init_app(app, db)
     csrf.init_app(app)
     app.register_blueprint(assistants_bp)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(workspace_bp)
+
+    @app.get("/api/admin/overview")
+    def admin_overview():
+        from flask import session
+        user = db.session.get(User, session.get("user_id")) if session.get("user_id") else None
+        if not user or user.role not in ("owner", "admin"):
+            return jsonify({"ok": False, "error": "Administrator access required."}), 403 if user else 401
+        return jsonify({"ok": True, "user": {"email": user.email, "role": user.role}, "sections": 21})
+
+    @app.before_request
+    def ensure_auth_tables():
+        if not app.config.get("TESTING"):
+            db.create_all()
+
+    @app.before_request
+    def bootstrap_owner():
+        import os
+        email = os.getenv("AIMAX_ADMIN_EMAIL", "").strip().lower()
+        password = os.getenv("AIMAX_ADMIN_PASSWORD", "")
+        if email and password and not app.config.get("_aimax_owner_bootstrapped"):
+            with app.app_context():
+                user = User.query.filter_by(email=email).first()
+                if not user:
+                    user = User(email=email, display_name="AIMAX Owner", role="owner")
+                    user.set_password(password)
+                    db.session.add(user); db.session.commit()
+                elif user.role not in ("owner", "admin"):
+                    user.role = "owner"; db.session.commit()
+            app.config["_aimax_owner_bootstrapped"] = True
 
     @app.context_processor
     def inject_csrf_token():
