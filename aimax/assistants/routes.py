@@ -4,6 +4,9 @@ import re
 import time
 from .catalog import ASSISTANTS
 from .service import AssistantError, ask_specialist
+from ..extensions import db
+from ..models import User, AdminAppearance, UsageRecord
+from datetime import date
 
 assistants_bp = Blueprint("assistants", __name__, url_prefix="/api/tools")
 
@@ -53,6 +56,21 @@ def specialist_assistant(tool_code):
             session["chat_mood_reconcile"] = False
             return jsonify({"ok": True, "sulking": True, "remaining": 300,
                             "message": "اِ! با من این‌طوری صحبت می‌کنی؟ من با تو به مدت ۵ دقیقه قهر هستم 😤"}), 200
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"ok": False, "error": "Please sign in."}), 401
+    appearance = AdminAppearance.query.first()
+    limits = ((appearance.settings or {}).get("usage_limits") or {}) if appearance else {}
+    daily_messages = int(limits.get("daily_messages", 20))
+    daily_tool_runs = int(limits.get("daily_tool_runs", 10))
+    today = date.today().isoformat()
+    usage = UsageRecord.query.filter_by(user_id=uid, usage_date=today).first()
+    used_messages = usage.messages if usage else 0
+    used_runs = usage.tool_runs if usage else 0
+    if tool_code == "chat" and daily_messages > 0 and used_messages >= daily_messages:
+        return jsonify(ok=False, error="Daily AI chat message limit reached. Please try again tomorrow or upgrade your plan.", limit=daily_messages, used=used_messages), 429
+    if tool_code != "chat" and daily_tool_runs > 0 and used_runs >= daily_tool_runs:
+        return jsonify(ok=False, error="Daily tool usage limit reached. Please try again tomorrow or upgrade your plan.", limit=daily_tool_runs, used=used_runs), 429
     try:
         context = data.get("context") if isinstance(data.get("context"), dict) else {}
         if tool_code == "chat":
@@ -67,6 +85,17 @@ def specialist_assistant(tool_code):
             history = history[-10:] + [{"role": "user", "content": message.strip()[:4000]},
                                        {"role": "assistant", "content": answer[:4000]}]
             session["aimax_chat_history"] = history
+        if usage is None:
+            usage = UsageRecord(user_id=uid, usage_date=today, messages=0, tool_runs=0, per_tool={})
+            db.session.add(usage)
+        if tool_code == "chat":
+            usage.messages += 1
+        else:
+            usage.tool_runs += 1
+            counts = dict(usage.per_tool or {})
+            counts[tool_code] = int(counts.get(tool_code, 0)) + 1
+            usage.per_tool = counts
+        db.session.commit()
         return jsonify({"ok": True, "tool": tool_code, "message": answer, "provider": current_app.config.get("AI_PROVIDER") or "configured-compatible-provider"})
     except AssistantError as exc:
         return jsonify({"ok": False, "error": str(exc)}), exc.status_code
