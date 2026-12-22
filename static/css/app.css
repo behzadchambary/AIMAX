@@ -146,3 +146,16 @@ body{background:radial-gradient(ellipse at 78% -8%,color-mix(in srgb,var(--purpl
  .chat-workspace{min-height:calc(100dvh - 90px)}.chat-log-large{min-height:45vh;max-height:calc(100dvh - 285px);padding:12px;margin:10px 0}
  .chat-composer{gap:5px;padding:7px}.chat-composer .icon-button{flex-basis:36px;width:36px;height:40px}.chat-composer .primary{padding:9px 10px;font-size:12px}
 }
+
+/* Final responsive layout and multilingual typography */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap');
+html,body,button,input,textarea,select{font-family:"Noto Sans Arabic","Noto Sans",system-ui,sans-serif}
+#view .recovery-tool-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px}
+#view .recovery-tool-grid[hidden]{display:none!important}
+.recovery-tool-grid .recovery-tile{min-width:0}
+.home-spotlight{display:flex;align-items:center;gap:15px;max-width:900px;margin:24px 0 8px;padding:18px 20px;border:1px solid #4c4778;border-radius:18px;background:linear-gradient(120deg,#151b35,#21183b)}
+.home-spotlight .spotlight-icon{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#194a70,#49316f);font-size:25px;color:#8be0ff}
+.home-spotlight>div{flex:1;min-width:0}.home-spotlight b,.home-spotlight small{display:block}.home-spotlight small{color:var(--muted);margin-top:4px;font-size:12px;line-height:1.7}
+.home-spotlight button{white-space:nowrap}
+@media(max-width:700px){#view .recovery-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}.home-spotlight{align-items:flex-start;flex-wrap:wrap;padding:14px}.home-spotlight>div{flex:1}.home-spotlight button{margin-inline-start:60px}}
+@media(max-width:360px){#view .recovery-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.recovery-tile{padding:10px;min-height:118px}.recovery-tile strong{font-size:12px}}
