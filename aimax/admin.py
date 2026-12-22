@@ -3,7 +3,7 @@ import re
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission, AdminAppearance
+from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission, AdminAppearance, UsageRecord
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -287,3 +287,48 @@ def public_appearance():
     row = AdminAppearance.query.first()
     return jsonify(ok=True, settings=(row.settings or {}) if row else {},
                    tools=[x for x in (row.tools or []) if x.get("enabled", True)] if row else [])
+
+
+@admin_bp.get("/usage-limits")
+def get_usage_limits():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    row = AdminAppearance.query.first()
+    settings = (row.settings or {}) if row else {}
+    limits = settings.get("usage_limits") or {"daily_messages": 20, "daily_tool_runs": 10}
+    return jsonify(ok=True, limits=limits)
+
+
+@admin_bp.post("/usage-limits")
+def save_usage_limits():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    data = request.get_json(silent=True) or {}
+    try:
+        messages = int(data.get("daily_messages"))
+        runs = int(data.get("daily_tool_runs"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Limits must be whole numbers."), 400
+    if not (0 <= messages <= 100000 and 0 <= runs <= 100000):
+        return jsonify(ok=False, error="Limits must be between 0 and 100000. Use 0 for unlimited."), 400
+    row = AdminAppearance.query.first()
+    if not row:
+        row = AdminAppearance(settings={}, tools=[]); db.session.add(row)
+    settings = dict(row.settings or {})
+    settings["usage_limits"] = {"daily_messages": messages, "daily_tool_runs": runs}
+    row.settings = settings
+    db.session.commit()
+    return jsonify(ok=True, limits=settings["usage_limits"])
+
+
+@admin_bp.get("/usage")
+def get_usage_overview():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    from datetime import date
+    today = date.today().isoformat()
+    rows = UsageRecord.query.filter_by(usage_date=today).order_by(UsageRecord.updated_at.desc()).limit(100).all()
+    return jsonify(ok=True, usage=[{"user_id": x.user_id, "messages": x.messages, "tool_runs": x.tool_runs, "per_tool": x.per_tool or {}} for x in rows])
