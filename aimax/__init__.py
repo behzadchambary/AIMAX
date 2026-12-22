@@ -51,8 +51,9 @@ def create_app(config_object=None):
 
     @app.before_request
     def ensure_auth_tables():
-        if not app.config.get("TESTING"):
+        if not app.config.get("TESTING") and not app.config.get("_aimax_tables_ready"):
             db.create_all()
+            app.config["_aimax_tables_ready"] = True
 
     @app.before_request
     def bootstrap_owner():
