@@ -1,5 +1,11 @@
 """Read-only administrative APIs for AIMAX."""
 import re
+import socket
+import ipaddress
+import urllib.request
+import urllib.error
+import xml.etree.ElementTree as ET
+from urllib.parse import urlparse
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, or_
 from .extensions import db
@@ -332,3 +338,82 @@ def get_usage_overview():
     today = date.today().isoformat()
     rows = UsageRecord.query.filter_by(usage_date=today).order_by(UsageRecord.updated_at.desc()).limit(100).all()
     return jsonify(ok=True, usage=[{"user_id": x.user_id, "messages": x.messages, "tool_runs": x.tool_runs, "per_tool": x.per_tool or {}} for x in rows])
+
+
+def _news_feed_settings():
+    row = AdminAppearance.query.first()
+    settings = (row.settings or {}) if row else {}
+    return settings.get("news_feed") or {"enabled": False, "title": "AIMAX News", "url": ""}
+
+
+@admin_bp.get("/news-feed")
+def get_news_feed_settings():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403
+    return jsonify(ok=True, feed=_news_feed_settings())
+
+
+@admin_bp.post("/news-feed")
+def save_news_feed_settings():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403
+    data = request.get_json(silent=True) or {}
+    title = str(data.get("title", "AIMAX News")).strip()[:100]
+    url = str(data.get("url", "")).strip()
+    enabled = bool(data.get("enabled", False))
+    if enabled:
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return jsonify(ok=False, error="Use a valid HTTPS RSS/Atom feed URL."), 400
+        try:
+            addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
+            if not addresses or any(ipaddress.ip_address(x[4][0]).is_private or ipaddress.ip_address(x[4][0]).is_loopback or ipaddress.ip_address(x[4][0]).is_link_local or ipaddress.ip_address(x[4][0]).is_reserved for x in addresses):
+                return jsonify(ok=False, error="Private or local feed hosts are not allowed."), 400
+        except (OSError, ValueError):
+            return jsonify(ok=False, error="Feed host could not be validated."), 400
+    row = AdminAppearance.query.first()
+    if row is None:
+        row = AdminAppearance(settings={}, tools=[])
+        db.session.add(row)
+    settings = dict(row.settings or {})
+    settings["news_feed"] = {"enabled": enabled, "title": title or "AIMAX News", "url": url}
+    row.settings = settings
+    db.session.commit()
+    return jsonify(ok=True, feed=settings["news_feed"])
+
+
+@admin_bp.get("/public-news")
+def public_news():
+    feed = _news_feed_settings()
+    if not feed.get("enabled") or not feed.get("url"):
+        return jsonify(ok=True, enabled=False, title=feed.get("title", "AIMAX News"), items=[])
+    parsed = urlparse(feed["url"])
+    try:
+        req = urllib.request.Request(feed["url"], headers={"User-Agent": "AIMAX-News/1.0", "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"})
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+        opener = urllib.request.build_opener(NoRedirect)
+        with opener.open(req, timeout=7) as response:
+            raw = response.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError("Feed is too large.")
+        root = ET.fromstring(raw)
+        items = []
+        for node in root.findall(".//item")[:12]:
+            def val(tag):
+                el = node.find(tag)
+                return (el.text or "").strip() if el is not None else ""
+            items.append({"title": val("title")[:300], "link": val("link")[:1000], "summary": val("description")[:700], "published": val("pubDate")[:100]})
+        if not items:
+            ns = {"a": "http://www.w3.org/2005/Atom"}
+            for node in root.findall(".//a:entry", ns)[:12]:
+                title = node.findtext("a:title", default="", namespaces=ns)
+                summary = node.findtext("a:summary", default="", namespaces=ns) or node.findtext("a:content", default="", namespaces=ns)
+                link_node = node.find("a:link", ns)
+                items.append({"title": title[:300], "link": link_node.get("href", "")[:1000] if link_node is not None else "", "summary": summary[:700], "published": node.findtext("a:updated", default="", namespaces=ns)[:100]})
+        return jsonify(ok=True, enabled=True, title=feed.get("title", "AIMAX News"), items=items)
+    except Exception:
+        return jsonify(ok=False, enabled=True, title=feed.get("title", "AIMAX News"), items=[], error="News feed is temporarily unavailable.")
