@@ -76,3 +76,16 @@ html[dir=rtl] .sidebar{border-left:1px solid #292744;border-right:0}html[dir=rtl
 @media(max-width:850px){.subscription-grid{grid-template-columns:1fr}.plan-card ul{min-height:0}.subscription-duration{align-items:flex-start;flex-direction:column}}
 .withdrawal-panel{margin-top:18px}.withdrawal-panel .field{margin-bottom:10px}.withdraw-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #2c3047;font-size:13px;color:#c5c6d9}.withdraw-row:last-child{border-bottom:0}
 .admin-plan-row{display:grid;grid-template-columns:1fr minmax(110px,170px) auto auto;gap:12px;align-items:center;padding:15px 0;border-bottom:1px solid #2e3049}.admin-plan-row:last-child{border-bottom:0}.admin-withdraw-row{align-items:center}.admin-withdraw-row>div{display:grid;gap:5px}.admin-withdraw-row small{color:#a7a9c1;overflow-wrap:anywhere}.admin-withdraw-row button{border:1px solid #514875;border-radius:9px;padding:8px 11px;background:#1a2035;color:#e5e3f2;cursor:pointer}@media(max-width:650px){.admin-plan-row{grid-template-columns:1fr 1fr}.admin-plan-row>div{grid-column:1/-1}.admin-withdraw-row{flex-wrap:wrap}}
+
+/* Dedicated AIMAX conversation workspace */
+.chat-workspace{min-height:calc(100vh - 145px);display:flex;flex-direction:column;max-width:1040px;margin:0 auto;padding:24px 0 18px}
+.chat-topline{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 0 18px;border-bottom:1px solid #302d50}
+.chat-topline h1{font-size:clamp(27px,4vw,42px);margin:3px 0}
+.chat-topline p{margin:0}
+.chat-log-large{flex:1;max-height:none;min-height:48vh;margin:18px 0;background:linear-gradient(145deg,#0c1020,#111027);border-color:#38345f;padding:clamp(14px,3vw,26px);gap:16px}
+.chat-log-large .assistant-message{max-width:min(88%,760px);font-size:15px;line-height:1.85;padding:14px 17px;border-radius:17px}
+.chat-composer{display:flex;align-items:flex-end;gap:9px;padding:10px;background:linear-gradient(145deg,#1a1a35,#101426);border:1px solid #49416f;border-radius:22px;box-shadow:0 12px 35px #0005}
+.chat-composer .field{flex:1;min-height:54px;max-height:180px;margin:0;border:0;background:transparent;resize:vertical}
+.chat-composer .icon-button{flex:0 0 44px}
+.chat-composer .primary{min-height:44px}
+@media(max-width:700px){.chat-workspace{min-height:calc(100vh - 112px);padding:12px 0}.chat-log-large{min-height:55vh;margin:12px 0}.chat-composer{gap:5px;padding:7px}.chat-composer .primary{padding:9px 11px}.chat-topline{align-items:flex-start;flex-direction:column}}
