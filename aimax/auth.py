@@ -25,9 +25,8 @@ def register():
         return jsonify(ok=False, error="An account with this email already exists."), 409
     user = User(email=email, display_name=name)
     user.set_password(password)
-    admin_email = os.getenv("AIMAX_ADMIN_EMAIL", "").strip().lower()
-    if admin_email and email == admin_email:
-        user.role = "owner"
+    # Public registration must never grant administrative privileges.
+    # The owner role is assigned only by the server-side bootstrap process.
     db.session.add(user); db.session.commit()
     session.clear(); session["user_id"] = user.id
     return jsonify(ok=True, user={"id": user.id, "email": user.email, "name": user.display_name, "role": user.role}), 201
