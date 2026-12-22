@@ -6,6 +6,7 @@ from .auth import auth_bp
 from .workspaces import workspace_bp
 from .models import User
 from .admin import admin_bp
+from .personal import personal_bp
 
 
 def create_app(config_object=None):
@@ -46,6 +47,7 @@ def create_app(config_object=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(workspace_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(personal_bp)
 
     @app.before_request
     def ensure_auth_tables():
