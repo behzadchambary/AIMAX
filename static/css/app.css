@@ -89,3 +89,14 @@ html[dir=rtl] .sidebar{border-left:1px solid #292744;border-right:0}html[dir=rtl
 .chat-composer .icon-button{flex:0 0 44px}
 .chat-composer .primary{min-height:44px}
 @media(max-width:700px){.chat-workspace{min-height:calc(100vh - 112px);padding:12px 0}.chat-log-large{min-height:55vh;margin:12px 0}.chat-composer{gap:5px;padding:7px}.chat-composer .primary{padding:9px 11px}.chat-topline{align-items:flex-start;flex-direction:column}}
+
+/* Full-page AI conversation and shared composer */
+#view:has(#chatLog){min-height:calc(100vh - 150px);display:flex;flex-direction:column}
+#view:has(#chatLog)>.hero{padding-bottom:12px}
+#view:has(#chatLog)>.panel{display:flex;flex:1;flex-direction:column;min-height:58vh;margin-top:8px;border-color:#4b4078;background:linear-gradient(155deg,#17182f,#101326 62%,#17122b)}
+#chatLog{flex:1;max-height:none;min-height:42vh;border:0;background:transparent;padding:18px 5px;gap:14px}
+.aimax-chat-composer{display:flex;align-items:flex-end;gap:8px;padding:10px;border:1px solid #514a78;border-radius:22px;background:linear-gradient(145deg,#20213a,#171629);box-shadow:0 10px 28px #0005}
+.aimax-chat-composer .field{flex:1;min-width:0;min-height:48px;max-height:170px;margin:0;border:0;background:transparent;resize:vertical;padding:11px 8px}
+.composer-icon{width:43px;height:43px;min-width:43px;padding:0;border-radius:14px;background:linear-gradient(145deg,#292d52,#33224e);color:#9bdfff;font-size:22px}
+#chatSulkingTimer{margin-top:10px;text-align:center;font-weight:800;border-color:#9b7cff}
+@media(max-width:700px){#view:has(#chatLog){min-height:calc(100dvh - 110px)}#view:has(#chatLog)>.panel{min-height:65vh;padding:12px}#chatLog{min-height:48vh}.aimax-chat-composer{gap:5px;padding:7px}.composer-icon{width:38px;min-width:38px;height:38px}.aimax-chat-composer .primary{padding:9px 10px;font-size:12px}}
