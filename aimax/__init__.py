@@ -4,7 +4,7 @@ from .extensions import db, migrate, csrf
 from .assistants.routes import assistants_bp
 from .auth import auth_bp
 from .workspaces import workspace_bp
-from .models import User
+from .models import User, SubscriptionPlan, InterfaceLanguage
 from .admin import admin_bp
 from .personal import personal_bp
 
@@ -53,6 +53,19 @@ def create_app(config_object=None):
     def ensure_auth_tables():
         if not app.config.get("TESTING") and not app.config.get("_aimax_tables_ready"):
             db.create_all()
+            if InterfaceLanguage.query.count() == 0:
+                db.session.add_all([
+                    InterfaceLanguage(code="en", name="English", enabled=True, is_default=True, translations={}),
+                    InterfaceLanguage(code="fa", name="فارسی", enabled=True, is_default=False, translations={})
+                ])
+            if SubscriptionPlan.query.count() == 0:
+                db.session.add_all([
+                    SubscriptionPlan(code="free", title="Free", description="Free starter access. Configure usage limits in the admin panel.", price_toman=0, duration_days=30, enabled=True, features=["Basic access"], limits={"daily_chat_messages": 10}, sort_order=0),
+                    SubscriptionPlan(code="pro", title="Pro", description="Configure this plan before publishing.", price_toman=0, duration_days=30, enabled=False, features=[], limits={}, sort_order=1),
+                    SubscriptionPlan(code="pro_plus", title="Pro Plus", description="Configure this plan before publishing.", price_toman=0, duration_days=30, enabled=False, features=[], limits={}, sort_order=2),
+                    SubscriptionPlan(code="premium", title="Premium", description="Configure this plan before publishing.", price_toman=0, duration_days=30, enabled=False, features=[], limits={}, sort_order=3)
+                ])
+            db.session.commit()
             app.config["_aimax_tables_ready"] = True
 
     @app.before_request
