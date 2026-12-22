@@ -6,7 +6,7 @@
 /* Defensive boot recovery: keep the workspace usable if the main bundle fails to initialize. */
 window.setTimeout(function(){
   var view=document.getElementById('view');
-  if(!view || view.children.length) return;
+  if(!view || view.innerText.trim().length > 20) return;
   if(typeof window.render==='function'){
     try{window.render('home');}catch(e){}
     if(view.children.length) return;
@@ -22,7 +22,7 @@ window.setTimeout(function(){
   ];
   view.innerHTML='<section class="hero"><p class="eyebrow">AIMAX INTELLIGENCE PLATFORM</p><h1>What ideas do you have?</h1><p class="muted">Workspace recovery view. Reload the page if tools do not open.</p></section><div class="section-heading"><h2>All AIMAX tools</h2></div><div class="grid tool-grid">'+items.map(function(x){return '<a class="tile" href="#'+x[1]+'" data-recovery-page="'+x[1]+'"><strong>'+x[0]+'</strong><span class="tile-arrow">↗</span></a>';}).join('')+'</div>';
   var menu=document.getElementById('menu'),sidebar=document.getElementById('sidebar');
-  if(menu&&sidebar) menu.onclick=function(){sidebar.classList.toggle('open');};
+  if(menu&&sidebar&&!menu.onclick) menu.onclick=function(){var opened=sidebar.classList.toggle('open');menu.setAttribute('aria-expanded',opened?'true':'false');};
   view.addEventListener('click',function(e){
     var a=e.target.closest('[data-recovery-page]');if(!a)return;
     e.preventDefault();location.hash=a.dataset.recoveryPage;
