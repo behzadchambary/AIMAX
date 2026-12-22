@@ -148,7 +148,7 @@ body{background:radial-gradient(ellipse at 78% -8%,color-mix(in srgb,var(--purpl
 }
 
 /* Final responsive layout and multilingual typography */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap');
+
 html,body,button,input,textarea,select{font-family:"Noto Sans Arabic","Noto Sans",system-ui,sans-serif}
 #view .recovery-tool-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px}
 #view .recovery-tool-grid[hidden]{display:none!important}
