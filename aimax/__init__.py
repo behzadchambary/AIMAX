@@ -20,6 +20,9 @@ def create_app(config_object=None):
         AI_MODEL="",
         AI_REQUEST_TIMEOUT=45,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=False,
     )
     if config_object:
         app.config.from_object(config_object)
@@ -27,6 +30,7 @@ def create_app(config_object=None):
         import os
         app.config.update(
             SECRET_KEY=os.getenv("SECRET_KEY", app.config["SECRET_KEY"]),
+            SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "true").lower() == "true",
             SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", app.config["SQLALCHEMY_DATABASE_URI"]).replace("postgres://", "postgresql://", 1),
             AI_PROVIDER=os.getenv("AI_PROVIDER", ""),
             AI_API_KEY=os.getenv("AI_API_KEY", ""),
