@@ -66,3 +66,14 @@ class AdminAppearance(db.Model):
     settings = db.Column(db.JSON, nullable=False, default=dict)
     tools = db.Column(db.JSON, nullable=False, default=list)
     updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class UsageRecord(db.Model):
+    __tablename__ = "usage_records"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    usage_date = db.Column(db.String(10), nullable=False, index=True)
+    messages = db.Column(db.Integer, nullable=False, default=0)
+    tool_runs = db.Column(db.Integer, nullable=False, default=0)
+    per_tool = db.Column(db.JSON, nullable=False, default=dict)
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
