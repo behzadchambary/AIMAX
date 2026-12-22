@@ -1,6 +1,6 @@
 """Read-only administrative APIs for AIMAX."""
 from flask import Blueprint, jsonify, request, session
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from .extensions import db
 from .models import User
 
@@ -39,7 +39,7 @@ def users():
     search = str(request.args.get("q", "")).strip()[:120]
     if search:
         pattern = "%" + search.replace("%", "\\%").replace("_", "\\_") + "%"
-        query = query.filter(db.or_(User.email.ilike(pattern), User.display_name.ilike(pattern)))
+        query = query.filter(or_(User.email.ilike(pattern), User.display_name.ilike(pattern)))
     total = query.count()
     page = max(1, min(int(request.args.get("page", 1) or 1), 100000))
     rows = query.order_by(User.created_at.desc()).offset((page - 1) * 25).limit(25).all()
