@@ -54,7 +54,19 @@ def specialist_assistant(tool_code):
             return jsonify({"ok": True, "sulking": True, "remaining": 300,
                             "message": "اِ! با من این‌طوری صحبت می‌کنی؟ من با تو به مدت ۵ دقیقه قهر هستم 😤"}), 200
     try:
-        answer = ask_specialist(tool_code, message.strip(), data.get("context"))
+        context = data.get("context") if isinstance(data.get("context"), dict) else {}
+        if tool_code == "chat":
+            history = session.get("aimax_chat_history", [])
+            if not isinstance(history, list): history = []
+            context = dict(context)
+            context["history"] = history[-12:]
+        answer = ask_specialist(tool_code, message.strip(), context)
+        if tool_code == "chat":
+            history = session.get("aimax_chat_history", [])
+            if not isinstance(history, list): history = []
+            history = history[-10:] + [{"role": "user", "content": message.strip()[:4000]},
+                                       {"role": "assistant", "content": answer[:4000]}]
+            session["aimax_chat_history"] = history
         return jsonify({"ok": True, "tool": tool_code, "message": answer, "provider": current_app.config.get("AI_PROVIDER") or "configured-compatible-provider"})
     except AssistantError as exc:
         return jsonify({"ok": False, "error": str(exc)}), exc.status_code
