@@ -2,7 +2,7 @@
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User, SubscriptionPlan, InterfaceLanguage
+from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -192,3 +192,38 @@ def public_subscription_plans():
                                     "features": x.features or [], "limits": x.limits or {},
                                     "checkout_url": x.checkout_url, "payment_instructions": x.payment_instructions}
                                    for x in rows])
+
+
+@admin_bp.get("/marketplace/commission")
+def get_marketplace_commission():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    row = MarketplaceCommission.query.order_by(MarketplaceCommission.id.asc()).first()
+    if not row:
+        row = MarketplaceCommission(platform_percent=10.0, seller_percent=90.0)
+        db.session.add(row); db.session.commit()
+    return jsonify(ok=True, platform_percent=row.platform_percent, seller_percent=row.seller_percent,
+                   updated_at=row.updated_at.isoformat())
+
+
+@admin_bp.post("/marketplace/commission")
+def save_marketplace_commission():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    data = request.get_json(silent=True) or {}
+    try:
+        platform = float(data.get("platform_percent"))
+        seller = float(data.get("seller_percent"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Commission percentages must be numeric."), 400
+    if not (0 <= platform <= 100 and 0 <= seller <= 100) or abs(platform + seller - 100) > 0.0001:
+        return jsonify(ok=False, error="Platform and seller shares must be between 0 and 100 and total exactly 100%."), 400
+    row = MarketplaceCommission.query.order_by(MarketplaceCommission.id.asc()).first()
+    if not row:
+        row = MarketplaceCommission(); db.session.add(row)
+    row.platform_percent = platform
+    row.seller_percent = seller
+    db.session.commit()
+    return jsonify(ok=True, platform_percent=row.platform_percent, seller_percent=row.seller_percent)
