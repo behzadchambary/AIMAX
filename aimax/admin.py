@@ -1,8 +1,9 @@
 """Read-only administrative APIs for AIMAX."""
+import re
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission
+from .models import User, SubscriptionPlan, InterfaceLanguage, MarketplaceCommission, AdminAppearance
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -227,3 +228,55 @@ def save_marketplace_commission():
     row.seller_percent = seller
     db.session.commit()
     return jsonify(ok=True, platform_percent=row.platform_percent, seller_percent=row.seller_percent)
+
+
+@admin_bp.get("/appearance")
+def get_appearance():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    row = AdminAppearance.query.first()
+    return jsonify(ok=True, settings=(row.settings or {}) if row else {}, tools=(row.tools or []) if row else [])
+
+
+@admin_bp.post("/appearance")
+def save_appearance():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    data = request.get_json(silent=True) or {}
+    settings = data.get("settings")
+    tools = data.get("tools")
+    if not isinstance(settings, dict) or not isinstance(tools, list) or len(tools) > 100:
+        return jsonify(ok=False, error="Settings must be an object and tools must be a list (maximum 100)."), 400
+    allowed = {"background", "panel", "panel2", "text", "muted", "blue", "purple", "layout", "columns"}
+    clean = {}
+    for key in allowed:
+        value = settings.get(key)
+        if key == "layout":
+            if value not in ("grid", "list", "compact"): return jsonify(ok=False, error="Invalid layout."), 400
+            clean[key] = value
+        elif key == "columns":
+            try: clean[key] = max(1, min(6, int(value)))
+            except (TypeError, ValueError): return jsonify(ok=False, error="Columns must be a number."), 400
+        elif value is not None:
+            value = str(value)
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", value): return jsonify(ok=False, error="Colors must be six-digit hex values."), 400
+            clean[key] = value
+    seen = set(); normalized = []
+    for item in tools:
+        if not isinstance(item, dict): return jsonify(ok=False, error="Each tool must be an object."), 400
+        code = str(item.get("code", "")).strip().lower()
+        title = str(item.get("title", "")).strip()
+        desc = str(item.get("description", "")).strip()
+        icon = str(item.get("icon", "✦"))[:8]
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,47}", code) or code in seen or not title or len(title) > 100:
+            return jsonify(ok=False, error="Tool codes must be unique valid identifiers and titles are required."), 400
+        seen.add(code)
+        normalized.append({"code": code, "title": title, "description": desc[:300], "icon": icon, "enabled": bool(item.get("enabled", True)), "order": len(normalized)})
+    row = AdminAppearance.query.first()
+    if not row:
+        row = AdminAppearance(); db.session.add(row)
+    row.settings = clean; row.tools = normalized
+    db.session.commit()
+    return jsonify(ok=True, settings=clean, tools=normalized)
