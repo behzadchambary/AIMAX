@@ -2,7 +2,7 @@
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User
+from .models import User, SubscriptionPlan, InterfaceLanguage
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -86,3 +86,109 @@ def delete_user(user_id):
     db.session.delete(target)
     db.session.commit()
     return jsonify(ok=True, deleted_user_id=user_id)
+
+
+def _plan_dict(p):
+    return {"id": p.id, "code": p.code, "title": p.title, "description": p.description,
+            "price_toman": p.price_toman, "duration_days": p.duration_days,
+            "enabled": p.enabled, "features": p.features or [], "limits": p.limits or {},
+            "checkout_url": p.checkout_url, "payment_instructions": p.payment_instructions,
+            "sort_order": p.sort_order}
+
+
+@admin_bp.get("/subscription-plans")
+def list_subscription_plans():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    rows = SubscriptionPlan.query.order_by(SubscriptionPlan.sort_order, SubscriptionPlan.id).all()
+    return jsonify(ok=True, plans=[_plan_dict(x) for x in rows])
+
+
+@admin_bp.post("/subscription-plans")
+def save_subscription_plan():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", "")).strip().lower()
+    title = str(data.get("title", "")).strip()
+    if not code or len(code) > 48 or not code.replace("_", "").replace("-", "").isalnum():
+        return jsonify(ok=False, error="Use a valid unique plan code."), 400
+    if not title or len(title) > 100:
+        return jsonify(ok=False, error="Plan title is required (max 100 characters)."), 400
+    try:
+        price = int(data.get("price_toman", 0)); days = int(data.get("duration_days", 30))
+        order = int(data.get("sort_order", 0))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Price, duration and order must be numbers."), 400
+    if price < 0 or days < 1 or days > 3650:
+        return jsonify(ok=False, error="Price must be non-negative and duration 1–3650 days."), 400
+    plan = SubscriptionPlan.query.filter_by(code=code).first()
+    if not plan:
+        plan = SubscriptionPlan(code=code, title=title)
+        db.session.add(plan)
+    plan.title = title
+    plan.description = str(data.get("description", ""))[:4000]
+    plan.price_toman = price
+    plan.duration_days = days
+    plan.enabled = bool(data.get("enabled", True))
+    plan.features = data.get("features") if isinstance(data.get("features"), list) else []
+    plan.limits = data.get("limits") if isinstance(data.get("limits"), dict) else {}
+    plan.checkout_url = str(data.get("checkout_url", ""))[:1000]
+    plan.payment_instructions = str(data.get("payment_instructions", ""))[:4000]
+    plan.sort_order = order
+    db.session.commit()
+    return jsonify(ok=True, plan=_plan_dict(plan))
+
+
+@admin_bp.get("/languages")
+def admin_languages():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    rows = InterfaceLanguage.query.order_by(InterfaceLanguage.name).all()
+    return jsonify(ok=True, languages=[{"code": x.code, "name": x.name, "enabled": x.enabled,
+                                        "is_default": x.is_default, "translations": x.translations or {}}
+                                       for x in rows])
+
+
+@admin_bp.post("/languages")
+def save_interface_language():
+    actor = require_admin()
+    if not actor:
+        return jsonify(ok=False, error="Administrator access required."), 403 if session.get("user_id") else 401
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", "")).strip().lower()
+    name = str(data.get("name", "")).strip()
+    if not code or len(code) > 12 or not code.replace("-", "").isalnum() or not name:
+        return jsonify(ok=False, error="A valid language code and name are required."), 400
+    lang = InterfaceLanguage.query.filter_by(code=code).first()
+    if not lang:
+        lang = InterfaceLanguage(code=code, name=name); db.session.add(lang)
+    lang.name = name
+    lang.enabled = bool(data.get("enabled", True))
+    lang.is_default = bool(data.get("is_default", False))
+    lang.translations = data.get("translations") if isinstance(data.get("translations"), dict) else {}
+    if lang.is_default:
+        InterfaceLanguage.query.filter(InterfaceLanguage.code != code).update({"is_default": False})
+    db.session.commit()
+    return jsonify(ok=True, language={"code": lang.code, "name": lang.name, "enabled": lang.enabled,
+                                      "is_default": lang.is_default, "translations": lang.translations or {}})
+
+
+@admin_bp.get("/public-languages")
+def public_languages():
+    rows = InterfaceLanguage.query.filter_by(enabled=True).order_by(InterfaceLanguage.name).all()
+    return jsonify(ok=True, languages=[{"code": x.code, "name": x.name, "is_default": x.is_default,
+                                        "translations": x.translations or {}} for x in rows])
+
+
+@admin_bp.get("/public-subscription-plans")
+def public_subscription_plans():
+    rows = SubscriptionPlan.query.filter_by(enabled=True).order_by(SubscriptionPlan.sort_order, SubscriptionPlan.id).all()
+    return jsonify(ok=True, plans=[{"code": x.code, "title": x.title, "description": x.description,
+                                    "price_toman": x.price_toman, "duration_days": x.duration_days,
+                                    "features": x.features or [], "limits": x.limits or {},
+                                    "checkout_url": x.checkout_url, "payment_instructions": x.payment_instructions}
+                                   for x in rows])
