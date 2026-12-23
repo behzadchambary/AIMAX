@@ -24,7 +24,7 @@ function render(page=(location.hash.slice(1)||"home")){
  else if(page==="market"){renderMarket();}
  else if(page==="admin"){renderAdmin();}
  else if(page==="chat"){renderChat();}
- else if(["subscription","credits","transactions","support","settings","activity","notifications","templates","assistants","exports","academy"].includes(page)){renderInfo(page);}
+ else if(["subscription","credits","transactions","support","settings","activity","notifications","templates","assistants","exports","academy","team","payment_methods","discounts","security","about"].includes(page)){renderInfo(page);}
  else{$("#view").innerHTML='<section class="hero"><h1>'+esc(page)+'</h1></section>';}
 }
 function renderTool(tool){
