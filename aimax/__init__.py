@@ -30,7 +30,9 @@ def create_app(test_config=None):
         AI_PROVIDER_CONFIGURED=bool(os.getenv("AIMAX_AI_BASE_URL") and os.getenv("AIMAX_AI_API_KEY") and os.getenv("AIMAX_AI_MODEL")),
         MAX_CONTENT_LENGTH=25*1024*1024,
     )
-    if test_config: app.config.update(test_config)
+    if test_config:
+        if isinstance(test_config, type): app.config.from_object(test_config)
+        else: app.config.update(test_config)
     db.init_app(app); migrate.init_app(app,db); login_manager.init_app(app); csrf.init_app(app)
     @login_manager.unauthorized_handler
     def unauthorized():
