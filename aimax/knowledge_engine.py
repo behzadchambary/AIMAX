@@ -78,6 +78,8 @@ def search_knowledge(question, limit=6):
         return _lexical_search(question,limit)
 
 def index_pending_chunks(batch_size=16):
+    if os.getenv("AIMAX_VECTOR_SEARCH_ENABLED","false").lower() not in {"1","true","yes"}:
+        return 0
     from .models import KnowledgeChunk
     from .extensions import db
     rows=KnowledgeChunk.query.filter(KnowledgeChunk.status.in_(["draft","published"]),
