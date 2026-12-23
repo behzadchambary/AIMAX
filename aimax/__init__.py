@@ -1,6 +1,6 @@
 """AIMAX application factory and service wiring."""
 import os
-from flask import Flask, render_template, jsonify
+from flask import Flask, render_template, jsonify\nfrom sqlalchemy import text
 from flask_wtf.csrf import CSRFProtect
 from .extensions import db, migrate, login_manager
 from .models import User
@@ -35,7 +35,7 @@ def create_app(test_config=None):
     def index(): return render_template("index.html")
     @app.get("/api/health")
     def health():
-        try: db.session.execute(db.text("SELECT 1")); database="connected"
+        try: db.session.execute(text("SELECT 1")); database="connected"
         except Exception: database="unavailable"
         return jsonify({"ok":database=="connected","service":"AIMAX","database":database,"provider_configured":app.config["AI_PROVIDER_CONFIGURED"]}),200 if database=="connected" else 503
     @app.errorhandler(404)
