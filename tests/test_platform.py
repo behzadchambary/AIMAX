@@ -1,0 +1,78 @@
+import pytest
+from aimax import create_app
+from aimax.extensions import db
+from aimax.models import User, Product
+
+@pytest.fixture()
+def app():
+    app = create_app({
+        "TESTING": True,
+        "WTF_CSRF_ENABLED": False,
+        "SQLALCHEMY_DATABASE_URI": "sqlite://",
+        "SECRET_KEY": "test-secret",
+    })
+    with app.app_context():
+        db.drop_all()
+        db.create_all()
+        yield app
+        db.session.remove()
+        db.drop_all()
+
+@pytest.fixture()
+def client(app):
+    return app.test_client()
+
+def register(client, email="user@example.com"):
+    return client.post("/api/auth/register", json={
+        "email": email, "password": "secure-test-password", "name": "Test User"
+    })
+
+def test_health_and_tool_catalog(client):
+    assert client.get("/api/health").status_code == 200
+    payload = client.get("/api/tools").get_json()
+    assert payload["ok"] is True
+    assert len(payload["tools"]) == 28
+
+def test_register_login_and_project_ownership(client):
+    response = register(client)
+    assert response.status_code == 201
+    assert response.get_json()["user"]["credits"] == 100
+    project = client.post("/api/projects", json={
+        "tool_id": "game_studio", "title": "My first game",
+        "description": "A test project", "settings": {"dimension": "3D"}
+    })
+    assert project.status_code == 201
+    project_id = project.get_json()["project"]["id"]
+    client.post("/api/auth/logout")
+    assert client.get("/api/projects").status_code == 401
+    assert client.post("/api/auth/login", json={
+        "email": "user@example.com", "password": "secure-test-password"
+    }).status_code == 200
+    assert len(client.get("/api/projects").get_json()["projects"]) == 1
+    assert client.patch(f"/api/projects/{project_id}", json={"title": "Updated"}).status_code == 200
+
+def test_market_product_requires_admin_approval(client, app):
+    assert register(client).status_code == 201
+    response = client.post("/api/market/products", json={
+        "title": "Original template", "description": "A sample template",
+        "category": "Website template", "price_irr": 500000, "route": "internal"
+    })
+    assert response.status_code == 201
+    assert client.get("/api/market/products").get_json()["products"] == []
+    with app.app_context():
+        user = User.query.filter_by(email="user@example.com").first()
+        user.role = "owner"
+        db.session.commit()
+    pending = client.get("/api/admin/products/pending").get_json()["products"]
+    assert len(pending) == 1
+    result = client.post(f"/api/admin/products/{pending[0]['id']}/review", json={"decision":"approve"})
+    assert result.status_code == 200
+    assert len(client.get("/api/market/products").get_json()["products"]) == 1
+
+def test_provider_missing_is_reported_not_fabricated(client):
+    assert register(client).status_code == 201
+    response = client.post("/api/assistant/run", json={
+        "tool_id": "game_studio", "prompt": "Build a 3D horror game"
+    })
+    assert response.status_code == 503
+    assert response.get_json()["error"] == "provider_not_configured"
