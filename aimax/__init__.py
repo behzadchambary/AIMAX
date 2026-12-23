@@ -5,7 +5,13 @@ from aimax.extensions import csrf, db, migrate
 
 
 def create_app(config_object=Config):
-    app = Flask(__name__, instance_relative_config=True)
+    app = Flask(
+        __name__,
+        template_folder="../templates",
+        static_folder="../static",
+        static_url_path="/static",
+        instance_relative_config=True,
+    )
     app.config.from_object(config_object)
 
     db.init_app(app)
