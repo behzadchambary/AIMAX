@@ -31,6 +31,9 @@ def create_app(test_config=None):
     )
     if test_config: app.config.update(test_config)
     db.init_app(app); migrate.init_app(app,db); login_manager.init_app(app); csrf.init_app(app)
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        return jsonify({"ok":False,"error":"authentication_required","message":"برای ادامه وارد حساب کاربری شوید."}), 401
     app.register_blueprint(api)
     @app.get("/")
     def index(): return render_template("index.html")
