@@ -200,3 +200,52 @@ def test_knowledge_base_and_release_snapshots_are_admin_only(client, monkeypatch
     release=client.post("/api/admin/releases",json={"version":"2.1.0","notes":"Snapshot settings"})
     assert release.status_code == 201
     assert release.get_json()["snapshot_type"] == "settings_only"
+
+
+def test_project_versions_are_saved_for_each_update(client):
+    assert register(client).status_code == 201
+    created = client.post("/api/projects", json={"tool_id":"game_studio","title":"v1","settings":{"quality":"low"}})
+    project_id = created.get_json()["project"]["id"]
+    updated = client.patch(f"/api/projects/{project_id}", json={"title":"v2","settings":{"quality":"high"}})
+    assert updated.status_code == 200
+    versions = client.get(f"/api/projects/{project_id}/versions").get_json()["versions"]
+    assert [v["version"] for v in versions] == [2,1]
+    assert versions[0]["snapshot"]["title"] == "v2"
+
+def test_admin_can_read_user_data_and_access_is_audited(client, monkeypatch):
+    assert register(client, "member@example.com").status_code == 201
+    client.post("/api/auth/logout")
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL","owner@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","owner-bootstrap-secret")
+    assert client.post("/api/auth/register",json={"email":"owner@example.com","password":"owner-bootstrap-secret","name":"Owner"}).status_code == 201
+    target = User.query.filter_by(email="member@example.com").first()
+    response = client.get(f"/api/admin/data/users/{target.id}?resource=summary")
+    assert response.status_code == 200
+    assert response.get_json()["audit_logged"] is True
+    logs = client.get("/api/admin/data/access-logs").get_json()["logs"]
+    assert any(x["subject_user_id"] == target.id and x["actor_type"] == "admin" for x in logs)
+
+def test_specialist_assistant_requires_manager_grant_and_scope(client, monkeypatch):
+    assert register(client, "member@example.com").status_code == 201
+    client.post("/api/auth/logout")
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL","owner@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","owner-bootstrap-secret")
+    assert client.post("/api/auth/register",json={"email":"owner@example.com","password":"owner-bootstrap-secret","name":"Owner"}).status_code == 201
+    target = User.query.filter_by(email="member@example.com").first()
+    grant_response = client.post("/api/admin/assistant/access-grants",json={
+        "assistant_id":"game_studio","user_id":target.id,"scopes":["profile","projects"],"expires_in_days":7
+    })
+    assert grant_response.status_code == 201
+    token = grant_response.get_json()["access_token"]
+    denied = client.post("/api/assistant/data",json={"assistant_id":"game_studio","resource":"conversations"},
+        headers={"Authorization":"Bearer "+token})
+    assert denied.status_code == 403
+    allowed = client.post("/api/assistant/data",json={"assistant_id":"game_studio","resource":"profile"},
+        headers={"Authorization":"Bearer "+token})
+    assert allowed.status_code == 200
+    assert allowed.get_json()["data"]["name"] == "Test User"
+    grant_id = grant_response.get_json()["grant"]["id"]
+    assert client.post(f"/api/admin/assistant/access-grants/{grant_id}/revoke").status_code == 200
+    revoked = client.post("/api/assistant/data",json={"assistant_id":"game_studio","resource":"profile"},
+        headers={"Authorization":"Bearer "+token})
+    assert revoked.status_code == 403
