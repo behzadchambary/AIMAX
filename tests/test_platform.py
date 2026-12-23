@@ -128,3 +128,40 @@ def test_existing_owner_can_bootstrap_with_server_secret(client, monkeypatch):
     assert response.status_code == 200
     assert response.get_json()["user"]["role"] == "owner"
     assert client.get("/api/admin/overview").status_code == 200
+
+
+def test_account_preferences_and_admin_settings(client, monkeypatch):
+    assert register(client).status_code == 201
+    assert client.patch("/api/account/preferences", json={"language":"tr"}).get_json()["language"] == "tr"
+    assert client.get("/api/admin/settings").status_code == 403
+    client.post("/api/auth/logout")
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "chief@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD", "owner-bootstrap-secret")
+    owner = client.post("/api/auth/register", json={
+        "email":"chief@example.com","password":"owner-bootstrap-secret","name":"Owner"
+    })
+    assert owner.status_code == 201
+    changed = client.patch("/api/admin/settings/app_name", json={"value":"AIMAX Pro"})
+    assert changed.status_code == 200
+    assert client.get("/api/admin/settings").get_json()["settings"]["app_name"] == "AIMAX Pro"
+    assert client.patch("/api/admin/settings/SECRET_KEY", json={"value":"unsafe"}).status_code == 400
+
+
+def test_admin_ai_changes_require_explicit_approval(client, monkeypatch):
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "chief@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD", "owner-bootstrap-secret")
+    assert client.post("/api/auth/register", json={
+        "email":"chief@example.com","password":"owner-bootstrap-secret","name":"Owner"
+    }).status_code == 201
+    monkeypatch.setattr("aimax.api.chat_completion", lambda messages: (
+        '{"summary":"تغییر نام برنامه","actions":[{"type":"set_setting","key":"app_name","value":"AIMAX Plus"}]}',
+        "gpt-4o-mini"
+    ))
+    proposed = client.post("/api/admin/assistant/proposals", json={"prompt":"نام برنامه را AIMAX Plus کن."})
+    assert proposed.status_code == 201
+    proposal_id = proposed.get_json()["proposal"]["id"]
+    assert client.get("/api/admin/settings").get_json()["settings"] == {}
+    applied = client.post(f"/api/admin/assistant/proposals/{proposal_id}/decision", json={"decision":"approve"})
+    assert applied.status_code == 200
+    assert applied.get_json()["proposal"]["status"] == "approved"
+    assert client.get("/api/admin/settings").get_json()["settings"]["app_name"] == "AIMAX Plus"
