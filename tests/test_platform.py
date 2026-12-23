@@ -282,10 +282,11 @@ def test_backup_and_full_restore_round_trip_sqlite(client, app, monkeypatch):
     objects={}
     monkeypatch.setattr(storage,"configured",lambda:True)
     monkeypatch.setattr(backup,"configured",lambda:True)
-    monkeypatch.setattr(backup,"list_objects",lambda prefix: iter([]))
-    monkeypatch.setattr(backup,"copy_object",lambda source,destination: None)
-    monkeypatch.setattr(backup,"upload_bytes",lambda data,key,content_type: objects.__setitem__(key,data))
-    monkeypatch.setattr(backup,"get_object",lambda key: objects[key])
+    monkeypatch.setattr(backup,"bucket",lambda:"main-bucket")
+    monkeypatch.setattr(backup,"backup_bucket",lambda:"backup-bucket")
+    monkeypatch.setattr(backup,"copy_object",lambda source,destination,**kwargs: None)
+    monkeypatch.setattr(backup,"upload_bytes",lambda data,key,content_type,**kwargs: objects.__setitem__(key,data))
+    monkeypatch.setattr(backup,"get_object",lambda key,**kwargs: objects[key])
     with app.app_context():
         first=backup.create_backup(trigger="test")
         original_id=User.query.filter_by(email="user@example.com").first().id
@@ -307,8 +308,10 @@ def test_scheduled_backup_requires_secret_and_uses_object_storage(client, monkey
     import aimax.backup as backup
     monkeypatch.setattr(storage,"configured",lambda:True)
     monkeypatch.setattr(backup,"configured",lambda:True)
-    monkeypatch.setattr(backup,"list_objects",lambda prefix: iter([]))
-    monkeypatch.setattr(backup,"upload_bytes",lambda data,key,content_type: None)
+    monkeypatch.setattr(backup,"bucket",lambda:"main-bucket")
+    monkeypatch.setattr(backup,"backup_bucket",lambda:"backup-bucket")
+    monkeypatch.setattr(backup,"copy_object",lambda source,destination,**kwargs: None)
+    monkeypatch.setattr(backup,"upload_bytes",lambda data,key,content_type,**kwargs: None)
     allowed=client.post("/api/internal/backups/run",json={"trigger":"scheduled"},
         headers={"Authorization":"Bearer scheduled-secret-token"})
     assert allowed.status_code == 200
