@@ -57,8 +57,10 @@ def create_backup(trigger="scheduled", actor_id=None):
 def restore_backup(backup_id):
     run=BackupRun.query.filter_by(backup_id=backup_id,status="completed").first()
     if not run: raise ValueError("نسخه پشتیبان معتبر پیدا نشد.")
-    compressed=get_object(run.object_key)
-    if hashlib.sha256(compressed).hexdigest()!=run.checksum_sha256:
+    object_key=run.object_key
+    expected_checksum=run.checksum_sha256
+    compressed=get_object(object_key)
+    if hashlib.sha256(compressed).hexdigest()!=expected_checksum:
         raise ValueError("بررسی صحت نسخه پشتیبان ناموفق بود؛ بازیابی متوقف شد.")
     payload=json.loads(gzip.decompress(compressed).decode("utf-8"))
     if payload.get("format")!="aimax-full-backup-v1": raise ValueError("قالب نسخه پشتیبان پشتیبانی نمی‌شود.")
@@ -67,6 +69,7 @@ def restore_backup(backup_id):
         raise ValueError("ساختار دیتابیس با نسخه پشتیبان یکسان نیست؛ ابتدا نسخه کد/مهاجرت سازگار را مستقر کنید.")
     for item in payload.get("file_objects",[]):
         copy_object(item["backup_key"],item["original_key"])
+    db.session.rollback()
     with db.engine.begin() as connection:
         for table in reversed(db.metadata.sorted_tables):
             connection.execute(table.delete())
