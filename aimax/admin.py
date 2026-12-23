@@ -86,7 +86,7 @@ def get_setting(key):
 @csrf.exempt
 def save_setting(key):
     if not _authorized(): return _deny()
-    allowed={"tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases","notifications","roles","credits","infrastructure"}
+    allowed={"tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases","notifications","roles","credits","infrastructure","command","manager","general_settings"}
     if key not in allowed: return jsonify(ok=False,error="Unknown settings section."),404
     value=_json().get("value")
     if value is None: return jsonify(ok=False,error="A value is required."),400
