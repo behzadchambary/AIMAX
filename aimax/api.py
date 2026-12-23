@@ -33,7 +33,7 @@ def register():
         return fail("ایمیل معتبر و گذرواژه حداقل ۱۰ کاراکتری لازم است.")
     if User.query.filter_by(email=email).first():
         return fail("این ایمیل قبلاً ثبت شده است.",409,"email_exists")
-    user=User(email=email,display_name=name[:80]); user.set_password(password)
+    user=User(email=email,display_name=name[:80]); user.set_password(password)\n    if email == __import__("os").getenv("AIMAX_OWNER_EMAIL","").strip().lower(): user.role="owner"
     db.session.add(user); db.session.flush()
     db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
     log_activity("account_registered",{"email":email})
@@ -98,7 +98,7 @@ def delete_project(project_id):
 @login_required
 def assistant_run():
     data=request.get_json(silent=True) or {}
-    tool=TOOL_BY_ID.get(data.get("tool_id"))
+    tool=TOOL_BY_ID.get(data.get("tool_id")) or ({"id":"chat","name":"AI Chat","description":"General AIMAX conversational assistant","capabilities":["reasoning","planning","writing"]} if data.get("tool_id")=="chat" else None)
     prompt=str(data.get("prompt","")).strip()
     if not tool: return fail("ابزار معتبر نیست.")
     if not prompt: return fail("درخواست خود را بنویسید.")
