@@ -268,3 +268,11 @@ def update_support_ticket(ticket_id):
     db.session.add(Notification(user_id=ticket.user_id,title="به‌روزرسانی درخواست پشتیبانی",body=f"وضعیت درخواست «{ticket.subject}»: {status}"))
     log_activity("support_ticket_updated",{"ticket_id":ticket.id,"status":status}); db.session.commit()
     return jsonify({"ok":True,"ticket_id":ticket.id,"status":ticket.status})
+
+@api.get("/billing/plans")
+def billing_plans():
+    return jsonify({"ok":True,"plans":[
+        {"code":"free","name":"Free","price_toman":0,"checkout_available":False},
+        {"code":"pro","name":"Pro","price_toman":int(os.getenv("AIMAX_PRO_PRICE_TOMAN","309")),"checkout_available":False},
+        {"code":"premium","name":"Premium","price_toman":int(os.getenv("AIMAX_PREMIUM_PRICE_TOMAN","0")),"checkout_available":False}
+    ]})
