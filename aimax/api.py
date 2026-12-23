@@ -608,8 +608,10 @@ def decide_admin_proposal(proposal_id):
             value,error=validate_admin_setting(key,action.get("value"))
             if error: db.session.rollback(); return fail("یکی از تغییرات پیشنهاد دیگر معتبر نیست.")
             row=SystemSetting.query.filter_by(key=key).first()
+            previous_value=row.value if row else None
             if not row: row=SystemSetting(key=key,value=value); db.session.add(row)
             else: row.value=value
+            db.session.add(AppChangeLog(actor_id=current_user.id,change_type="admin_ai_setting_update",target=key,before_value=previous_value,after_value=value))
     proposal.status="approved" if decision=="approve" else "rejected"
     proposal.decided_by=current_user.id
     from .models import now_utc
