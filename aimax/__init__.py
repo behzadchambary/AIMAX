@@ -19,8 +19,11 @@ def create_app(config_object=Config):
     csrf.init_app(app)
 
     from aimax.core.routes import core_bp
+    from aimax.ai import ai_bp
     from aimax.admin import admin_bp, AdminConfig, AdminAudit
     app.register_blueprint(core_bp, url_prefix="/api/v1")
+    app.register_blueprint(ai_bp, url_prefix="/api/v1")
+    csrf.exempt(ai_bp)
     app.register_blueprint(admin_bp)
 
     with app.app_context():
