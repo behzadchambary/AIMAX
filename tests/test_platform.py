@@ -153,7 +153,9 @@ def test_admin_ai_changes_require_explicit_approval(client, monkeypatch):
     assert client.post("/api/auth/register", json={
         "email":"chief@example.com","password":"owner-bootstrap-secret","name":"Owner"
     }).status_code == 201
-    monkeypatch.setattr("aimax.api.chat_completion", lambda messages: (
+    import importlib
+    api_module = importlib.import_module("aimax.api")
+    monkeypatch.setattr(api_module, "chat_completion", lambda messages: (
         '{"summary":"تغییر نام برنامه","actions":[{"type":"set_setting","key":"app_name","value":"AIMAX Plus"}]}',
         "gpt-4o-mini"
     ))
