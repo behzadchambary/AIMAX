@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import Date, DateTime, LargeBinary, Numeric
 from .extensions import db
 from .models import BackupRun, StoredFile
-from .storage import bucket, configured, list_objects, copy_object, get_object, upload_bytes
+from .storage import bucket, backup_bucket, backup_configured as configured, copy_object, get_object, upload_bytes
 
 def _encode(value):
     if isinstance(value,datetime): return {"__aimax_type":"datetime","value":value.isoformat()}
@@ -40,14 +40,14 @@ def create_backup(trigger="scheduled", actor_id=None):
     for row in StoredFile.query.filter(StoredFile.deleted_at.is_(None)).all():
         if row.status=="stored":
             backup_key=f"backups/files/{backup_id}/{row.object_key}"
-            copy_object(row.object_key,backup_key)
+            copy_object(row.object_key,backup_key,source_bucket_name=bucket(),destination_bucket_name=backup_bucket())
             file_objects.append({"original_key":row.object_key,"backup_key":backup_key})
     payload={"format":"aimax-full-backup-v1","created_at":datetime.now(timezone.utc).isoformat(),
         "trigger":trigger,"tables":tables,"file_objects":file_objects}
     raw=json.dumps(payload,separators=(",",":"),ensure_ascii=False).encode("utf-8")
     compressed=gzip.compress(raw,compresslevel=6)
     key=f"backups/database/{backup_id}.json.gz"
-    upload_bytes(compressed,key,"application/gzip")
+    upload_bytes(compressed,key,"application/gzip",bucket_name=backup_bucket())
     run=BackupRun(backup_id=backup_id,object_key=key,status="completed",size_bytes=len(compressed),
         checksum_sha256=hashlib.sha256(compressed).hexdigest(),trigger=trigger,created_by=actor_id,
         details={"table_count":len(tables),"row_count":sum(len(v) for v in tables.values()),"file_count":len(file_objects)})
@@ -59,7 +59,7 @@ def restore_backup(backup_id):
     if not run: raise ValueError("نسخه پشتیبان معتبر پیدا نشد.")
     object_key=run.object_key
     expected_checksum=run.checksum_sha256
-    compressed=get_object(object_key)
+    compressed=get_object(object_key,bucket_name=backup_bucket())
     if hashlib.sha256(compressed).hexdigest()!=expected_checksum:
         raise ValueError("بررسی صحت نسخه پشتیبان ناموفق بود؛ بازیابی متوقف شد.")
     payload=json.loads(gzip.decompress(compressed).decode("utf-8"))
@@ -68,7 +68,7 @@ def restore_backup(backup_id):
     if set(payload.get("tables",{}))!=expected:
         raise ValueError("ساختار دیتابیس با نسخه پشتیبان یکسان نیست؛ ابتدا نسخه کد/مهاجرت سازگار را مستقر کنید.")
     for item in payload.get("file_objects",[]):
-        copy_object(item["backup_key"],item["original_key"])
+        copy_object(item["backup_key"],item["original_key"],source_bucket_name=backup_bucket(),destination_bucket_name=bucket())
     db.session.rollback()
     with db.engine.begin() as connection:
         for table in reversed(db.metadata.sorted_tables):
