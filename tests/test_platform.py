@@ -167,3 +167,36 @@ def test_admin_ai_changes_require_explicit_approval(client, monkeypatch):
     assert applied.status_code == 200
     assert applied.get_json()["proposal"]["status"] == "approved"
     assert client.get("/api/admin/settings").get_json()["settings"]["app_name"] == "AIMAX Plus"
+
+
+def test_chat_history_is_persistent_private_and_deletable(client):
+    assert register(client).status_code == 201
+    first = client.post("/api/chat", json={"message":"سلام","language":"fa"})
+    assert first.status_code == 503
+    conversation_id = first.get_json()["conversation_id"]
+    listing = client.get("/api/chat/conversations").get_json()["conversations"]
+    assert len(listing) == 1
+    assert listing[0]["id"] == conversation_id
+    messages = client.get(f"/api/chat/conversations/{conversation_id}").get_json()["messages"]
+    assert len(messages) == 1 and messages[0]["content"] == "سلام"
+    client.post("/api/auth/logout")
+    assert client.get(f"/api/chat/conversations/{conversation_id}").status_code == 401
+    assert client.post("/api/auth/login", json={"email":"user@example.com","password":"secure-test-password"}).status_code == 200
+    assert len(client.get(f"/api/chat/conversations/{conversation_id}").get_json()["messages"]) == 1
+    assert client.delete(f"/api/chat/conversations/{conversation_id}").status_code == 200
+    assert client.get("/api/chat/conversations").get_json()["conversations"] == []
+
+
+def test_knowledge_base_and_release_snapshots_are_admin_only(client, monkeypatch):
+    assert register(client).status_code == 201
+    assert client.get("/api/admin/knowledge").status_code == 403
+    client.post("/api/auth/logout")
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL","owner@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","owner-bootstrap-secret")
+    assert client.post("/api/auth/register",json={"email":"owner@example.com","password":"owner-bootstrap-secret","name":"Owner"}).status_code == 201
+    created=client.post("/api/admin/knowledge",json={"title":"ورود","question":"چطور وارد شوم؟","answer":"از صفحه ورود استفاده کن.","status":"published","tags":["حساب"]})
+    assert created.status_code == 201
+    assert len(client.get("/api/admin/knowledge").get_json()["entries"]) == 1
+    release=client.post("/api/admin/releases",json={"version":"2.1.0","notes":"Snapshot settings"})
+    assert release.status_code == 201
+    assert release.get_json()["snapshot_type"] == "settings_only"
