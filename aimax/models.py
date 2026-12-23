@@ -112,3 +112,57 @@ class AdminChangeRequest(db.Model):
     decided_at = db.Column(db.DateTime(timezone=True))
     def public(self):
         return {"id":self.id,"prompt":self.prompt,"summary":self.summary,"actions":self.actions or [],"status":self.status,"created_at":self.created_at.isoformat(),"decided_at":self.decided_at.isoformat() if self.decided_at else None}
+
+
+class ChatConversation(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    title = db.Column(db.String(180), nullable=False, default="گفت‌وگوی جدید")
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"title":self.title,"created_at":self.created_at.isoformat(),"updated_at":self.updated_at.isoformat()}
+
+class ChatMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(db.Integer, db.ForeignKey("chat_conversation.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    role = db.Column(db.String(16), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    model = db.Column(db.String(120))
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"role":self.role,"content":self.content,"model":self.model,"created_at":self.created_at.isoformat()}
+
+class KnowledgeEntry(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(180), nullable=False)
+    question = db.Column(db.Text, nullable=False, default="")
+    answer = db.Column(db.Text, nullable=False)
+    tags = db.Column(db.JSON, nullable=False, default=list)
+    status = db.Column(db.String(16), nullable=False, default="draft", index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"title":self.title,"question":self.question,"answer":self.answer,"tags":self.tags or [],"status":self.status,"created_at":self.created_at.isoformat(),"updated_at":self.updated_at.isoformat()}
+
+class AppRelease(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    version = db.Column(db.String(40), unique=True, nullable=False)
+    notes = db.Column(db.Text, nullable=False, default="")
+    settings_snapshot = db.Column(db.JSON, nullable=False, default=dict)
+    status = db.Column(db.String(20), nullable=False, default="saved")
+    created_by = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"version":self.version,"notes":self.notes,"status":self.status,"created_at":self.created_at.isoformat()}
+
+class AppChangeLog(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.Integer, db.ForeignKey("user.id"), index=True)
+    change_type = db.Column(db.String(40), nullable=False)
+    target = db.Column(db.String(120), nullable=False)
+    before_value = db.Column(db.Text)
+    after_value = db.Column(db.Text)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
