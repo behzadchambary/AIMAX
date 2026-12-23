@@ -39,16 +39,23 @@ def upload_fileobj(fileobj, key, content_type):
     s3=client()
     digest=hashlib.sha256()
     size=0
-    chunks=[]
-    while True:
-        part=fileobj.read(1024*1024)
-        if not part: break
-        digest.update(part); size+=len(part); chunks.append(part)
-    from io import BytesIO
-    body=BytesIO(b"".join(chunks))
+    from tempfile import SpooledTemporaryFile
+    body=SpooledTemporaryFile(max_size=8*1024*1024, mode="w+b")
+    try:
+        while True:
+            part=fileobj.read(1024*1024)
+            if not part: break
+            digest.update(part); size+=len(part); body.write(part)
+        body.seek(0)
+    except Exception:
+        body.close()
+        raise
     extra={"ContentType":content_type or "application/octet-stream"}
     if os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"): extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
-    s3.upload_fileobj(body,bucket(),key,ExtraArgs=extra)
+    try:
+        s3.upload_fileobj(body,bucket(),key,ExtraArgs=extra)
+    finally:
+        body.close()
     return size,digest.hexdigest()
 
 def presigned_download(key, filename, expires=300):
