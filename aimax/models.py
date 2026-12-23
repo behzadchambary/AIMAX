@@ -214,3 +214,16 @@ class DataAccessAudit(db.Model):
     action = db.Column(db.String(40), nullable=False)
     detail = db.Column(db.JSON, nullable=False, default=dict)
     created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+
+
+class BackupRun(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    backup_id = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    object_key = db.Column(db.String(500), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="completed", index=True)
+    size_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    checksum_sha256 = db.Column(db.String(64), nullable=False)
+    trigger = db.Column(db.String(20), nullable=False, default="scheduled")
+    created_by = db.Column(db.Integer, db.ForeignKey("user.id"))
+    details = db.Column(db.JSON, nullable=False, default=dict)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
