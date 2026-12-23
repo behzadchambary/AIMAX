@@ -44,6 +44,10 @@ def login():
     user=User.query.filter_by(email=str(data.get("email","")).strip().lower()).first()
     if not user or not user.check_password(str(data.get("password",""))):
         return fail("ایمیل یا گذرواژه نادرست است.",401,"invalid_credentials")
+    owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
+    owner_bootstrap=os.getenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","")
+    if user.email == owner_email and owner_bootstrap and str(data.get("password","")) == owner_bootstrap:
+        user.role="owner"
     login_user(user); log_activity("login"); db.session.commit()
     return jsonify({"ok":True,"user":user.public()})
 
@@ -155,7 +159,12 @@ def create_order():
     return jsonify({"ok":True,"order":{"id":order.id,"amount_irr":order.amount_irr,"status":order.status},"message":"درگاه پرداخت هنوز متصل نشده است؛ هیچ مبلغی دریافت نشده است."}),201
 
 def admin_required():
-    return current_user.is_authenticated and current_user.role in ("owner","admin")
+    if not current_user.is_authenticated:
+        return False
+    if current_user.role == "admin":
+        return True
+    owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
+    return current_user.role == "owner" and bool(owner_email) and current_user.email == owner_email
 
 @api.get("/admin/overview")
 @login_required
