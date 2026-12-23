@@ -19,4 +19,5 @@ jobs:
       - name: Run platform tests
         env:
           SECRET_KEY: ci-test-secret
+          PYTHONPATH: .
         run: pytest -q
