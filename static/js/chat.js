@@ -21,7 +21,7 @@
       '<section class="chat-hero"><p class="eyebrow">' + t.eyebrow + '</p><h1>' + t.title + '</h1><p>' + t.intro + '</p></section>' +
       '<section class="aimax-chat panel" aria-label="' + t.title + '">' +
       '<div class="aimax-chat-top"><div class="chat-avatar" aria-hidden="true">✦</div><div class="chat-identity"><strong>AIMAX</strong><small>Friendly AI companion</small></div><button type="button" class="chat-new" id="chatNew">' + t.newChat + '</button></div>' +
-      '<div class="chat-settings"><label for="chatTone">' + t.tone + '</label><select id="chatTone" class="field"><option value="playful">' + t.playful + '</option><option value="balanced" selected>' + t.balanced + '</option><option value="serious">' + t.serious + '</option></select></div>' +
+      '<div class="chat-settings"><label for="chatTone">' + t.tone + '</label><select id="chatTone" class="field"><option value="playful" selected>' + t.playful + '</option><option value="balanced">' + t.balanced + '</option><option value="serious">' + t.serious + '</option></select></div>' +
       '<div class="aimax-chat-log" id="chatLog" aria-live="polite" aria-relevant="additions"></div>' +
       '<div class="chat-prompts"><button type="button" data-chat-prompt="1">' + t.prompt1 + '</button><button type="button" data-chat-prompt="2">' + t.prompt2 + '</button><button type="button" data-chat-prompt="3">' + t.prompt3 + '</button></div>' +
       '<form class="chat-composer" id="chatForm"><textarea id="chatInput" rows="2" maxlength="12000" placeholder="' + t.placeholder + '" aria-label="' + t.placeholder + '"></textarea><button class="primary" id="chatSend" type="submit">' + t.send + '</button></form>' +
@@ -85,6 +85,9 @@
     }
   });
   document.addEventListener("click", event => {
+    if (event.target.closest("#lang") && location.hash.replace("#", "") === "chat") {
+      Promise.resolve().then(renderChat);
+    }
     const prompt = event.target.closest("[data-chat-prompt]");
     if (prompt && document.getElementById("chatInput")) {
       const t = text[lang()], values = {1:t.prompt1,2:t.prompt2,3:t.prompt3};
