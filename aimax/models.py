@@ -1,0 +1,84 @@
+from datetime import datetime, timezone
+from flask_login import UserMixin
+from werkzeug.security import generate_password_hash, check_password_hash
+from .extensions import db
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+class User(UserMixin, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(254), unique=True, nullable=False, index=True)
+    display_name = db.Column(db.String(80), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(24), nullable=False, default="user")
+    language = db.Column(db.String(12), nullable=False, default="en")
+    plan = db.Column(db.String(24), nullable=False, default="free")
+    credits = db.Column(db.Integer, nullable=False, default=100)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def set_password(self, value): self.password_hash = generate_password_hash(value)
+    def check_password(self, value): return check_password_hash(self.password_hash, value)
+    def public(self):
+        return {"id": self.id, "email": self.email, "name": self.display_name, "role": self.role, "language": self.language, "plan": self.plan, "credits": self.credits}
+
+class Project(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    tool_id = db.Column(db.String(48), nullable=False)
+    title = db.Column(db.String(180), nullable=False)
+    description = db.Column(db.Text, default="")
+    settings = db.Column(db.JSON, default=dict, nullable=False)
+    status = db.Column(db.String(24), default="draft", nullable=False)
+    version = db.Column(db.Integer, default=1, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    def public(self):
+        return {"id": self.id, "tool_id": self.tool_id, "title": self.title, "description": self.description, "settings": self.settings, "status": self.status, "version": self.version, "updated_at": self.updated_at.isoformat()}
+
+class Activity(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), index=True)
+    action = db.Column(db.String(80), nullable=False)
+    detail = db.Column(db.JSON, default=dict)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+
+class Product(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    seller_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    title = db.Column(db.String(180), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    category = db.Column(db.String(50), nullable=False)
+    price_irr = db.Column(db.BigInteger, nullable=False)
+    route = db.Column(db.String(20), nullable=False, default="internal")
+    delivery_url = db.Column(db.String(1000))
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def public(self):
+        return {"id": self.id, "title": self.title, "description": self.description, "category": self.category, "price_irr": self.price_irr, "route": self.route, "status": self.status}
+
+class Order(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    buyer_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    amount_irr = db.Column(db.BigInteger, nullable=False)
+    status = db.Column(db.String(24), nullable=False, default="awaiting_payment")
+    payment_reference = db.Column(db.String(120), unique=True)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+
+class LedgerEntry(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    kind = db.Column(db.String(30), nullable=False)
+    amount = db.Column(db.BigInteger, nullable=False)
+    currency = db.Column(db.String(8), default="IRR", nullable=False)
+    reference = db.Column(db.String(120), unique=True)
+    status = db.Column(db.String(24), default="recorded", nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+
+class Notification(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    title = db.Column(db.String(180), nullable=False)
+    body = db.Column(db.Text, default="")
+    read_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
