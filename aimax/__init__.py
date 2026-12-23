@@ -1,0 +1,18 @@
+from flask import Flask
+
+from aimax.config import Config
+from aimax.extensions import csrf, db, migrate
+
+
+def create_app(config_object=Config):
+    app = Flask(__name__, instance_relative_config=True)
+    app.config.from_object(config_object)
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    csrf.init_app(app)
+
+    from aimax.core.routes import core_bp
+    app.register_blueprint(core_bp, url_prefix="/api/v1")
+
+    return app
