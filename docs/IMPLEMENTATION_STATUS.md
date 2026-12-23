@@ -25,8 +25,9 @@ Last updated: 2026-12-23
 | Market and digital delivery | NOT_STARTED | Requires order/payment/fulfillment state machines |
 | Subscriptions, credits and ledger | NOT_STARTED | Requires verified billing implementation |
 | Admin Command Center | NOT_STARTED | All 20 areas are requirements, not yet built |
+| Specialist assistants for all named tools | IMPLEMENTED_UNTESTED | Domain-aware profiles and shared system prompt added; route tests added |
 | Agents, workflows and support | NOT_STARTED | Requires permissions and job orchestration |
 | Android/desktop packaging | NOT_STARTED | After stable API and responsive web |
 | Production deployment | NOT_STARTED | Do not point production service at this branch yet |
 
-No test command has been run for this branch at the time of this report. No integration is claimed as live.
+Specialist profile unit tests have been added but have not yet been executed in this environment. No integration is claimed as live.
