@@ -192,6 +192,23 @@ class StoredFile(db.Model):
     def public(self):
         return {"id":self.id,"project_id":self.project_id,"name":self.original_name,"content_type":self.content_type,"size_bytes":self.size_bytes,"status":self.status,"created_at":self.created_at.isoformat()}
 
+
+class MemoryItem(db.Model):
+    """Private user-owned memory entries; never shared across accounts."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", ondelete="CASCADE"), index=True)
+    title = db.Column(db.String(180), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    category = db.Column(db.String(40), nullable=False, default="personal")
+    pinned = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"project_id":self.project_id,"title":self.title,"content":self.content,
+            "category":self.category,"pinned":self.pinned,"created_at":self.created_at.isoformat(),
+            "updated_at":self.updated_at.isoformat()}
+
 class AssistantAccessGrant(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     assistant_id = db.Column(db.String(100), nullable=False, index=True)
