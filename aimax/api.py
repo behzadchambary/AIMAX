@@ -634,3 +634,143 @@ def billing_plans():
         {"code":"pro","name":"Pro","price_toman":int(os.getenv("AIMAX_PRO_PRICE_TOMAN","309")),"checkout_available":False},
         {"code":"premium","name":"Premium","price_toman":int(os.getenv("AIMAX_PREMIUM_PRICE_TOMAN","0")),"checkout_available":False}
     ]})
+
+
+# Manager-controlled data access for specialist agents.
+ASSISTANT_DATA_SCOPES = {"profile", "projects", "conversations", "files", "activity"}
+
+def _audit_data_access(actor_type, actor_id, subject_user_id, resource, action, detail=None):
+    db.session.add(DataAccessAudit(actor_type=actor_type, actor_id=str(actor_id),
+        subject_user_id=subject_user_id, resource=resource, action=action, detail=detail or {}))
+
+@api.get("/projects/<int:project_id>/versions")
+@login_required
+def project_versions(project_id):
+    project = Project.query.filter_by(id=project_id, user_id=current_user.id).first_or_404()
+    rows = ProjectVersion.query.filter_by(project_id=project.id).order_by(ProjectVersion.version.desc()).limit(100).all()
+    return jsonify({"ok": True, "versions": [{"version":x.version,"snapshot":x.snapshot,"created_at":x.created_at.isoformat()} for x in rows]})
+
+@api.get("/files")
+@login_required
+def user_files():
+    rows = StoredFile.query.filter_by(user_id=current_user.id).filter(StoredFile.deleted_at.is_(None)).order_by(StoredFile.created_at.desc()).limit(200).all()
+    return jsonify({"ok":True,"files":[x.public() for x in rows],"storage_backend_configured":False,
+        "message":"فعلاً فقط فراداده فایل‌ها قابل ثبت است؛ اتصال فضای ذخیره‌سازی فایل هنوز انجام نشده است."})
+
+@api.get("/admin/storage/overview")
+@login_required
+def admin_storage_overview():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    _audit_data_access("admin",current_user.id,None,"storage","overview")
+    db.session.commit()
+    return jsonify({"ok":True,"users":User.query.count(),"projects":Project.query.count(),
+        "project_versions":ProjectVersion.query.count(),"conversations":ChatConversation.query.count(),
+        "messages":ChatMessage.query.count(),"file_records":StoredFile.query.count(),
+        "assistant_grants":AssistantAccessGrant.query.count(),"storage_backend_configured":False,
+        "backup_backend_configured":False,
+        "limitations":["فایل‌های باینری هنوز به Object Storage متصل نیستند.","پشتیبان‌گیری خودکار و بازیابی کامل هنوز پیکربندی نشده‌اند."]})
+
+@api.get("/admin/data/users/<int:user_id>")
+@login_required
+def admin_read_user_data(user_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    user = User.query.get_or_404(user_id)
+    resource = request.args.get("resource","summary")
+    if resource not in ASSISTANT_DATA_SCOPES | {"summary"}: return fail("نوع داده معتبر نیست.")
+    payload = {"user":user.public()}
+    if resource in ("summary","projects"):
+        payload["projects"] = [p.public() for p in Project.query.filter_by(user_id=user.id).order_by(Project.updated_at.desc()).limit(200).all()]
+    if resource in ("summary","conversations"):
+        rows = ChatConversation.query.filter_by(user_id=user.id).order_by(ChatConversation.updated_at.desc()).limit(100).all()
+        payload["conversations"] = [{"conversation":x.public(),"messages":[m.public() for m in ChatMessage.query.filter_by(conversation_id=x.id).order_by(ChatMessage.created_at.asc()).limit(500).all()]} for x in rows]
+    if resource in ("summary","files"):
+        payload["files"] = [x.public() for x in StoredFile.query.filter_by(user_id=user.id).filter(StoredFile.deleted_at.is_(None)).limit(200).all()]
+    if resource in ("summary","activity"):
+        payload["activity"] = [{"action":x.action,"detail":x.detail,"created_at":x.created_at.isoformat()} for x in Activity.query.filter_by(user_id=user.id).order_by(Activity.created_at.desc()).limit(200).all()]
+    _audit_data_access("admin",current_user.id,user.id,resource,"read")
+    db.session.commit()
+    return jsonify({"ok":True,"data":payload,"audit_logged":True})
+
+@api.get("/admin/data/access-logs")
+@login_required
+def admin_data_access_logs():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows = DataAccessAudit.query.order_by(DataAccessAudit.created_at.desc()).limit(300).all()
+    return jsonify({"ok":True,"logs":[{"actor_type":x.actor_type,"actor_id":x.actor_id,"subject_user_id":x.subject_user_id,
+        "resource":x.resource,"action":x.action,"detail":x.detail,"created_at":x.created_at.isoformat()} for x in rows]})
+
+@api.get("/admin/assistant/access-grants")
+@login_required
+def admin_list_assistant_grants():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows = AssistantAccessGrant.query.order_by(AssistantAccessGrant.created_at.desc()).limit(300).all()
+    return jsonify({"ok":True,"grants":[x.public() for x in rows]})
+
+@api.post("/admin/assistant/access-grants")
+@login_required
+def admin_create_assistant_grant():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data = request.get_json(silent=True) or {}
+    assistant_id = str(data.get("assistant_id","")).strip()
+    try: user_id = int(data.get("user_id"))
+    except (TypeError,ValueError): return fail("شناسه کاربر معتبر لازم است.")
+    if not assistant_id or len(assistant_id)>100 or not User.query.get(user_id): return fail("دستیار یا کاربر معتبر نیست.")
+    scopes = data.get("scopes",[])
+    if not isinstance(scopes,list) or not scopes or len(scopes)>len(ASSISTANT_DATA_SCOPES) or not set(scopes).issubset(ASSISTANT_DATA_SCOPES):
+        return fail("محدوده دسترسی دستیار معتبر نیست.")
+    try: days = max(1,min(90,int(data.get("expires_in_days",30))))
+    except (TypeError,ValueError): days = 30
+    raw_token = secrets.token_urlsafe(36)
+    grant = AssistantAccessGrant(assistant_id=assistant_id,user_id=user_id,scopes=sorted(set(scopes)),
+        token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),created_by=current_user.id,
+        expires_at=now_utc()+timedelta(days=days))
+    db.session.add(grant); db.session.flush()
+    _audit_data_access("admin",current_user.id,user_id,"assistant_grant","create",{"grant_id":grant.id,"assistant_id":assistant_id,"scopes":grant.scopes})
+    log_activity("assistant_access_granted",{"grant_id":grant.id,"assistant_id":assistant_id,"user_id":user_id,"scopes":grant.scopes})
+    db.session.commit()
+    return jsonify({"ok":True,"grant":grant.public(),"access_token":raw_token,
+        "warning":"این توکن فقط همین یک‌بار نمایش داده می‌شود؛ آن را امن نگه دارید."}),201
+
+@api.post("/admin/assistant/access-grants/<int:grant_id>/revoke")
+@login_required
+def admin_revoke_assistant_grant(grant_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    grant = AssistantAccessGrant.query.get_or_404(grant_id)
+    if not grant.revoked_at:
+        grant.revoked_at = now_utc()
+        _audit_data_access("admin",current_user.id,grant.user_id,"assistant_grant","revoke",{"grant_id":grant.id})
+        log_activity("assistant_access_revoked",{"grant_id":grant.id})
+        db.session.commit()
+    return jsonify({"ok":True,"grant":grant.public()})
+
+@api.post("/assistant/data")
+def specialist_assistant_data():
+    auth = request.headers.get("Authorization","")
+    raw_token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not raw_token: return fail("توکن دسترسی دستیار لازم است.",401,"assistant_auth_required")
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    grant = AssistantAccessGrant.query.filter_by(token_hash=token_hash).first()
+    if not grant or grant.revoked_at or (grant.expires_at and grant.expires_at<=now_utc()):
+        return fail("مجوز دستیار معتبر یا فعال نیست.",403,"assistant_access_denied")
+    data = request.get_json(silent=True) or {}
+    assistant_id = str(data.get("assistant_id","")).strip()
+    resource = str(data.get("resource","")).strip()
+    if assistant_id != grant.assistant_id or resource not in (grant.scopes or []):
+        return fail("این دستیار برای این داده مجوز ندارد.",403,"scope_denied")
+    user = User.query.get(grant.user_id)
+    if not user: return fail("کاربر مجوز پیدا نشد.",404)
+    payload = {}
+    if resource == "profile":
+        payload = {"id":user.id,"name":user.display_name,"language":user.language,"plan":user.plan}
+    elif resource == "projects":
+        payload = {"projects":[p.public() for p in Project.query.filter_by(user_id=user.id).order_by(Project.updated_at.desc()).limit(100).all()]}
+    elif resource == "conversations":
+        rows = ChatConversation.query.filter_by(user_id=user.id).order_by(ChatConversation.updated_at.desc()).limit(50).all()
+        payload = {"conversations":[{"conversation":x.public(),"messages":[m.public() for m in ChatMessage.query.filter_by(conversation_id=x.id).order_by(ChatMessage.created_at.asc()).limit(200).all()]} for x in rows]}
+    elif resource == "files":
+        payload = {"files":[x.public() for x in StoredFile.query.filter_by(user_id=user.id).filter(StoredFile.deleted_at.is_(None)).limit(100).all()]}
+    elif resource == "activity":
+        payload = {"activity":[{"action":x.action,"detail":x.detail,"created_at":x.created_at.isoformat()} for x in Activity.query.filter_by(user_id=user.id).order_by(Activity.created_at.desc()).limit(100).all()]}
+    _audit_data_access("assistant",grant.assistant_id,user.id,resource,"read",{"grant_id":grant.id})
+    db.session.commit()
+    return jsonify({"ok":True,"data":payload,"scope":resource,"audit_logged":True})
