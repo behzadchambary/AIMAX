@@ -10,4 +10,3 @@ pytest>=8,<9
 requests>=2.32,<3
 boto3>=1.35,<2
 pgvector>=0.3.6,<1
-sentence-transformers>=3.3,<6
