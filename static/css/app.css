@@ -43,3 +43,16 @@ nav a:hover,nav a.active{background:linear-gradient(100deg,#102b40,#21143b);bord
 .admin-navigation a small{margin-left:auto;color:#8f78bd;font-size:8px;letter-spacing:1px}
 html[dir=rtl] .admin-navigation a small{margin-left:0;margin-right:auto}
 #adminStats .panel{border-color:#3a2a60;background:linear-gradient(145deg,#101d30,#1b1230)}
+
+/* Readability and hamburger navigation */
+nav a{font-size:14px;padding:13px 12px;min-height:45px}
+.nav-caption{font-size:11px;letter-spacing:1.2px}
+.mobile-menu{font-size:19px;min-width:44px;min-height:44px}
+.top-actions select{font-size:14px}
+.user-chip{font-size:13px}
+.field-label{font-size:13px}
+.field{font-size:14px}
+.btn-primary,.btn-outline{font-size:14px}
+.tool-card strong{font-size:16px}
+.tool-card small{font-size:12px}
+.admin-navigation a small{font-size:9px}
