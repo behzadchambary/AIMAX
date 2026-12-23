@@ -20,6 +20,7 @@ def create_app(test_config=None):
     if database_url.startswith("postgres://"): database_url=database_url.replace("postgres://","postgresql://",1)
     app.config.update(
         SECRET_KEY=os.getenv("SECRET_KEY","dev-only-change-this-secret"),
+        DEBUG=os.getenv("FLASK_DEBUG","").lower() in {"1","true","yes"},
         SQLALCHEMY_DATABASE_URI=database_url,
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         WTF_CSRF_TIME_LIMIT=None,
