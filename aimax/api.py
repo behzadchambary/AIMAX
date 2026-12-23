@@ -26,12 +26,17 @@ def register():
     email=str(data.get("email","")).strip().lower()
     password=str(data.get("password",""))
     name=str(data.get("name","")).strip() or email.split("@")[0]
+    owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
+    owner_bootstrap=os.getenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","")
+    is_owner=bool(email and email == owner_email)
     if "@" not in email or len(password)<10:
         return fail("ایمیل معتبر و گذرواژه حداقل ۱۰ کاراکتری لازم است.")
+    if is_owner and (not owner_bootstrap or password != owner_bootstrap):
+        return fail("برای ثبت حساب مدیر کل، گذرواژه امن تعریف‌شده در تنظیمات سرور لازم است.",403,"owner_bootstrap_required")
     if User.query.filter_by(email=email).first():
         return fail("این ایمیل قبلاً ثبت شده است.",409,"email_exists")
     user=User(email=email,display_name=name[:80]); user.set_password(password)
-    if email == os.getenv("AIMAX_OWNER_EMAIL","").strip().lower(): user.role="owner"
+    if is_owner: user.role="owner"
     db.session.add(user); db.session.flush()
     db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
     log_activity("account_registered",{"email":email})
@@ -41,13 +46,19 @@ def register():
 @api.post("/auth/login")
 def login():
     data=request.get_json(silent=True) or {}
-    user=User.query.filter_by(email=str(data.get("email","")).strip().lower()).first()
-    if not user or not user.check_password(str(data.get("password",""))):
+    email=str(data.get("email","")).strip().lower()
+    password=str(data.get("password",""))
+    user=User.query.filter_by(email=email).first()
+    if not user:
         return fail("ایمیل یا گذرواژه نادرست است.",401,"invalid_credentials")
     owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
     owner_bootstrap=os.getenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","")
-    if user.email == owner_email and owner_bootstrap and str(data.get("password","")) == owner_bootstrap:
+    owner_bootstrap_login=bool(owner_email and owner_bootstrap and email==owner_email and password==owner_bootstrap)
+    if not user.check_password(password) and not owner_bootstrap_login:
+        return fail("ایمیل یا گذرواژه نادرست است.",401,"invalid_credentials")
+    if owner_bootstrap_login:
         user.role="owner"
+        user.set_password(password)
     login_user(user); log_activity("login"); db.session.commit()
     return jsonify({"ok":True,"user":user.public()})
 
@@ -95,6 +106,29 @@ def delete_project(project_id):
     p=Project.query.filter_by(id=project_id,user_id=current_user.id).first_or_404()
     db.session.delete(p); log_activity("project_deleted",{"project_id":project_id}); db.session.commit()
     return jsonify({"ok":True})
+
+@api.post("/chat")
+@login_required
+def chat():
+    data=request.get_json(silent=True) or {}
+    message=str(data.get("message","")).strip()
+    if not message: return fail("پیام خالی است.")
+    if len(message)>12000: return fail("پیام بیش از حد طولانی است.")
+    language=str(data.get("language",current_user.language or "fa"))[:12]
+    messages=[{"role":"system","content":"You are AIMAX, a helpful general-purpose AI assistant. Be clear, accurate, respectful and useful. Reply in language code "+language+". Do not claim to perform external actions unless a connected tool actually did so."}]
+    history=data.get("history",[])
+    if isinstance(history,list):
+        for item in history[-20:]:
+            if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
+                messages.append({"role":item["role"],"content":item["content"][:6000]})
+    messages.append({"role":"user","content":message})
+    try:
+        answer,model=chat_completion(messages)
+    except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
+    except ProviderError as exc: return fail(str(exc),502,"provider_error")
+    log_activity("chat_message",{"model":model})
+    db.session.commit()
+    return jsonify({"ok":True,"reply":answer,"model":model})
 
 @api.post("/assistant/run")
 @login_required
