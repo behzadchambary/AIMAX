@@ -11,7 +11,9 @@ This branch is the original AIMAX implementation track. The product structure an
 - Project creation, ownership, updates, version increments and deletion.
 - AIMAX Market product submission, admin approval/rejection and order records.
 - Responsive black / neon-blue workspace with two-column tool cards, dedicated tool workspaces, configuration controls and specialist chat panels.
-- English, Persian and Turkish interface dictionaries for the main navigation and primary actions.
+- Persian is the default language; users can switch between Persian, English and Turkish. Tool workspaces and the primary home/chat flows include Persian labels. (Some secondary pages still need complete localization.)
+- ChatGPT-inspired conversation page with a server-backed `/api/chat` endpoint.
+- A visible “Start creating” action in every tool workspace, routed through its dedicated specialist assistant. Actual files/builds still require the corresponding generation engine.
 - Server health endpoint at `/api/health`.
 
 ## Important integration status
@@ -38,7 +40,8 @@ Use branch: `feature/aimax-platform-v2`
 Set these environment variables in Render:
 - `SECRET_KEY`: use Render's generated secret.
 - `DATABASE_URL`: use the attached PostgreSQL database.
-- `AIMAX_OWNER_EMAIL`: email address of the account that should receive the owner role. Register that account after setting this value.
+- `AIMAX_OWNER_EMAIL`: exact email address of the owner account.
+- `AIMAX_OWNER_BOOTSTRAP_PASSWORD`: strong temporary bootstrap password. For a new owner account, register using this password; for an existing account, sign in from the Admin Panel with this password to grant the owner role. Keep this value only in Render Environment and rotate it after first owner access.
 - `AIMAX_AI_BASE_URL`: base URL of your OpenAI-compatible provider, e.g. provider API root or its chat completions endpoint.
 - `AIMAX_AI_API_KEY`: provider API key (never commit it).
 - `AIMAX_AI_MODEL`: exact model identifier supported by that provider.
