@@ -61,26 +61,11 @@ def ai_chat():
     if not safe_messages or total_chars > MAX_MESSAGE_CHARS:
         return jsonify({"error": "Message is empty or too long (maximum 12,000 characters)."}), 400
 
+    from aimax.specialists import specialist_system_prompt
+
     tool_code = data.get("tool", "")
-    specialist_profiles = {
-        "Game Studio": ("Game Design Assistant", "game mechanics, genres, level design, characters, narrative, engines, performance and platform planning"),
-        "Website Builder": ("Website Architect", "information architecture, responsive UX, accessibility, SEO and implementation"),
-        "App Builder": ("Application Architect", "application flows, UI, data models, APIs, testing and release planning"),
-        "Image Studio": ("Image Art Director", "composition, lighting, visual styles, image concepts and prompt refinement"),
-        "Video Studio": ("Video Director", "scripts, storyboards, shot lists, camera language and post-production"),
-        "Music & Voice": ("Audio Producer", "music direction, arrangement, sound design, voice and audio production"),
-        "Code Assistant": ("Software Engineering Assistant", "architecture, debugging, tests, security and maintainable code"),
-        "Translation": ("Localization Specialist", "translation, terminology, localization and linguistic quality"),
-        "Data Analysis": ("Data Analyst", "data cleaning, statistical reasoning, visualization and interpretation"),
-        "Web Search": ("Research Assistant", "research strategy, source evaluation, synthesis and evidence")
-    }
-    profile = specialist_profiles.get(tool_code)
-    if profile:
-        safe_messages.insert(0, {"role": "system", "content": (
-            f"You are {profile[0]}, AIMAX's dedicated specialist. Your expertise: {profile[1]}. "
-            "Give actionable, tool-specific help. Never claim that a file, image, video, audio, APK, "
-            "payment or deployment was completed unless a connected service confirms it. Reply in the user's language."
-        )})
+    if isinstance(tool_code, str) and tool_code.strip():
+        safe_messages.insert(0, {"role": "system", "content": specialist_system_prompt(tool_code)})
     payload = {
         "model": model,
         "messages": safe_messages,
@@ -139,13 +124,9 @@ def ai_generate():
     if not isinstance(settings, dict) or not isinstance(styles, list):
         return jsonify({"error": "Invalid tool settings or styles."}), 400
 
-    system = (
-        "You are AIMAX, a professional AI creation assistant. "
-        "Help the user produce a useful, detailed first deliverable for the selected tool. "
-        "Respect the selected settings and styles. Be clear about what is a plan, source code, "
-        "or text deliverable; never claim that an APK, image, video, audio file, or other binary "
-        "artifact has been rendered or exported unless it actually has. Respond in the user's language."
-    )
+    from aimax.specialists import specialist_system_prompt
+
+    system = specialist_system_prompt(tool)
     user_content = (
         f"Selected AIMAX tool: {tool[:160]}\\n"
         f"Selected settings: {str(settings)[:6000]}\\n"
