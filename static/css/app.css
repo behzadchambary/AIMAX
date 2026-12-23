@@ -93,3 +93,27 @@ nav a{font-size:14px;padding:13px 12px;min-height:45px}
 .admin-section-grid .panel{text-align:start;color:inherit;cursor:pointer}
 .admin-section-grid .panel:hover{border-color:var(--blue)}
 @media(max-width:720px){.app-shell.menu-collapsed{grid-template-columns:minmax(0,1fr)}.app-shell.menu-collapsed .sidebar{display:none}.tool-card{grid-template-columns:48px minmax(0,1fr);min-height:83px;padding:12px}.tool-card-icon{width:45px;height:45px;border-radius:13px}.tool-card-icon svg{width:25px;height:25px}.tool-card strong{font-size:14px}.info-grid,.admin-section-grid{grid-template-columns:1fr}.mobile-menu{display:grid}}
+
+/* Refined tool cards and custom neon line icons */
+.tool-card{grid-template-columns:58px minmax(0,1fr);grid-template-rows:1fr;align-items:center;min-height:102px;text-align:start;padding:17px 19px}
+.tool-card strong{align-self:center;font-size:16px;line-height:1.5;padding-inline-end:20px}
+.tool-card small{display:none!important}
+.tool-glyph{grid-row:auto;width:54px;height:54px;border-radius:15px;background:linear-gradient(145deg,#102f47,#071522);border:1px solid #087eaf;color:#48d4ff;box-shadow:inset 0 0 18px #00bfff12,0 5px 16px #00bfff12}
+.tool-icon-svg{width:29px;height:29px;display:block;filter:drop-shadow(0 0 5px #00bfff55)}
+.tool-card:hover .tool-glyph{border-color:#28d1ff;box-shadow:0 0 20px #00bfff30,inset 0 0 16px #00bfff18}
+.card-arrow{top:50%;bottom:auto;transform:translateY(-50%)}
+html[dir=rtl] .card-arrow{left:15px;right:auto}
+html[dir=rtl] .tool-card{text-align:right}
+.sidebar nav a{font-size:14px;min-height:44px;padding:12px 13px}
+.nav-caption{font-size:11px;letter-spacing:1px}
+.mobile-menu{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:20px}
+.app-shell.menu-collapsed{grid-template-columns:0 minmax(0,1fr)}
+.app-shell.menu-collapsed .sidebar{display:none}
+.info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.info-card{min-height:170px}
+.info-card h2{font-size:16px}
+.info-card p,.info-action p{font-size:13px;color:var(--muted)}
+.info-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#0b2b40;border:1px solid #12658b;color:#56d9ff;font-size:22px}
+.info-action{margin-top:14px}
+@media(max-width:720px){.tool-card{grid-template-columns:43px minmax(0,1fr);min-height:84px;padding:11px;gap:10px}.tool-glyph{width:42px;height:42px;border-radius:12px}.tool-icon-svg{width:24px;height:24px}.tool-card strong{font-size:13px}.app-shell.menu-collapsed{display:block}.info-grid{grid-template-columns:1fr}}
+@media(min-width:721px){.mobile-menu{display:grid}}
