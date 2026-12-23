@@ -20,4 +20,4 @@ jobs:
         env:
           SECRET_KEY: ci-test-secret
           PYTHONPATH: .
-        run: pytest -q
+        run: python -m pytest -q
