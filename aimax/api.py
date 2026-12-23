@@ -10,7 +10,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 from .knowledge_engine import search_knowledge, knowledge_context
@@ -1017,3 +1017,65 @@ def internal_backup_run():
         db.session.rollback()
         current_app.logger.exception("AIMAX scheduled backup failed")
         return fail("پشتیبان‌گیری خودکار ناموفق بود: "+str(exc)[:300],503,"backup_failed")
+
+
+# AIMAX Memory: user-controlled private memories, scoped to the owner account.
+@api.get("/memory")
+@login_required
+def list_memory_items():
+    rows=MemoryItem.query.filter_by(user_id=current_user.id).order_by(MemoryItem.pinned.desc(),MemoryItem.updated_at.desc()).limit(500).all()
+    return jsonify({"ok":True,"items":[x.public() for x in rows],
+        "memory_enabled":SystemSetting.query.filter_by(key=f"memory_enabled:{current_user.id}").first().value != "false"
+        if SystemSetting.query.filter_by(key=f"memory_enabled:{current_user.id}").first() else True})
+
+@api.post("/memory")
+@login_required
+def create_memory_item():
+    data=request.get_json(silent=True) or {}
+    title=str(data.get("title","")).strip()
+    content=str(data.get("content","")).strip()
+    category=str(data.get("category","personal")).strip()[:40] or "personal"
+    project_id=data.get("project_id")
+    if not title or not content: return fail("عنوان و محتوای حافظه الزامی است.")
+    if len(title)>180 or len(content)>12000: return fail("متن حافظه بیش از حد طولانی است.")
+    if project_id and not Project.query.filter_by(id=project_id,user_id=current_user.id).first():
+        return fail("پروژه متعلق به این حساب نیست.",403,"project_forbidden")
+    row=MemoryItem(user_id=current_user.id,project_id=project_id,title=title,content=content,category=category,pinned=bool(data.get("pinned",False)))
+    db.session.add(row); log_activity("memory_created",{"category":category}); db.session.commit()
+    return jsonify({"ok":True,"item":row.public()}),201
+
+@api.patch("/memory/<int:item_id>")
+@login_required
+def update_memory_item(item_id):
+    row=MemoryItem.query.filter_by(id=item_id,user_id=current_user.id).first_or_404()
+    data=request.get_json(silent=True) or {}
+    if "title" in data:
+        title=str(data["title"]).strip()
+        if not title or len(title)>180: return fail("عنوان حافظه معتبر نیست.")
+        row.title=title
+    if "content" in data:
+        content=str(data["content"]).strip()
+        if not content or len(content)>12000: return fail("محتوای حافظه معتبر نیست.")
+        row.content=content
+    if "category" in data: row.category=str(data["category"])[:40]
+    if "pinned" in data: row.pinned=bool(data["pinned"])
+    row.updated_at=now_utc(); db.session.commit()
+    return jsonify({"ok":True,"item":row.public()})
+
+@api.delete("/memory/<int:item_id>")
+@login_required
+def delete_memory_item(item_id):
+    row=MemoryItem.query.filter_by(id=item_id,user_id=current_user.id).first_or_404()
+    db.session.delete(row); log_activity("memory_deleted",{"memory_id":item_id}); db.session.commit()
+    return jsonify({"ok":True})
+
+@api.patch("/memory/preferences")
+@login_required
+def update_memory_preferences():
+    enabled=bool((request.get_json(silent=True) or {}).get("enabled",True))
+    key=f"memory_enabled:{current_user.id}"
+    setting=SystemSetting.query.filter_by(key=key).first()
+    if not setting: setting=SystemSetting(key=key,value=str(enabled).lower()); db.session.add(setting)
+    else: setting.value=str(enabled).lower()
+    db.session.commit()
+    return jsonify({"ok":True,"memory_enabled":enabled})
