@@ -19,7 +19,12 @@ def create_app(config_object=Config):
     csrf.init_app(app)
 
     from aimax.core.routes import core_bp
+    from aimax.admin import admin_bp, AdminConfig, AdminAudit
     app.register_blueprint(core_bp, url_prefix="/api/v1")
+    app.register_blueprint(admin_bp)
+
+    with app.app_context():
+        db.create_all()
 
     @app.get("/")
     def home():
