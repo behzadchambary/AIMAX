@@ -30,5 +30,5 @@ def usage_snapshot(session, file_model=StoredFile):
         "used_gb": round(used / (1024 ** 3), 4),
         "remaining_gb": round(max(0, total - used) / (1024 ** 3), 4),
         "backend_configured": configured,
-        "capacity_is_physical": configured,
+        "capacity_is_physical": False,
     }
