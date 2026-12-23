@@ -2,7 +2,7 @@ import os
 import json
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone
 from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
@@ -750,7 +750,7 @@ def specialist_assistant_data():
     if not raw_token: return fail("توکن دسترسی دستیار لازم است.",401,"assistant_auth_required")
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
     grant = AssistantAccessGrant.query.filter_by(token_hash=token_hash).first()
-    if not grant or grant.revoked_at or (grant.expires_at and grant.expires_at<=now_utc()):
+    if not grant or grant.revoked_at or (grant.expires_at and grant.expires_at.replace(tzinfo=timezone.utc)<=now_utc()):
         return fail("مجوز دستیار معتبر یا فعال نیست.",403,"assistant_access_denied")
     data = request.get_json(silent=True) or {}
     assistant_id = str(data.get("assistant_id","")).strip()
