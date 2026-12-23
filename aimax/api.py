@@ -1,9 +1,10 @@
 import os
+import json
 from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 
@@ -311,6 +312,155 @@ def update_support_ticket(ticket_id):
     db.session.add(Notification(user_id=ticket.user_id,title="به‌روزرسانی درخواست پشتیبانی",body=f"وضعیت درخواست «{ticket.subject}»: {status}"))
     log_activity("support_ticket_updated",{"ticket_id":ticket.id,"status":status}); db.session.commit()
     return jsonify({"ok":True,"ticket_id":ticket.id,"status":ticket.status})
+
+
+# Admin settings are deliberately allow-listed. The AI assistant can propose only
+# these reversible configuration changes; it cannot edit source code, credentials,
+# roles, payments, or delete data.
+ADMIN_SETTING_RULES = {
+    "app_name": ("text", 80),
+    "app_announcement": ("text", 500),
+    "maintenance_message": ("text", 500),
+    "support_phone": ("text", 40),
+    "default_ai_model": ("text", 120),
+    "default_language": ("choice", ["fa", "en", "tr"]),
+    "maintenance_mode": ("bool", None),
+    "registrations_enabled": ("bool", None),
+    "marketplace_enabled": ("bool", None),
+    "support_ai_enabled": ("bool", None),
+    "generation_queue_limit": ("int", (1, 100)),
+    "max_upload_mb": ("int", (1, 100)),
+}
+
+def validate_admin_setting(key, value):
+    rule = ADMIN_SETTING_RULES.get(key)
+    if not rule:
+        return None, "این تنظیم در فهرست مجاز تغییرات نیست."
+    kind, constraint = rule
+    if kind == "text":
+        value = str(value).strip()
+        if len(value) > constraint: return None, "طول مقدار تنظیم بیش از حد مجاز است."
+    elif kind == "choice":
+        if value not in constraint: return None, "مقدار انتخاب‌شده معتبر نیست."
+        value = str(value)
+    elif kind == "bool":
+        if isinstance(value, bool): value = "true" if value else "false"
+        elif str(value).lower() in ("true", "false"): value = str(value).lower()
+        else: return None, "مقدار باید درست یا نادرست باشد."
+    elif kind == "int":
+        try: number = int(value)
+        except (TypeError, ValueError): return None, "مقدار باید عدد صحیح باشد."
+        if not constraint[0] <= number <= constraint[1]: return None, "عدد خارج از محدوده مجاز است."
+        value = str(number)
+    return value, None
+
+@api.get("/account/preferences")
+@login_required
+def account_preferences():
+    return jsonify({"ok":True,"language":current_user.language})
+
+@api.patch("/account/preferences")
+@login_required
+def update_account_preferences():
+    data=request.get_json(silent=True) or {}
+    language=data.get("language")
+    if language not in ("fa","en","tr"): return fail("زبان انتخاب‌شده پشتیبانی نمی‌شود.")
+    current_user.language=language
+    log_activity("account_preferences_updated",{"language":language})
+    db.session.commit()
+    return jsonify({"ok":True,"language":current_user.language})
+
+@api.get("/admin/settings")
+@login_required
+def admin_settings():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows=SystemSetting.query.filter(SystemSetting.key.in_(list(ADMIN_SETTING_RULES))).all()
+    values={row.key:row.value for row in rows}
+    return jsonify({"ok":True,"settings":values,"editable_keys":list(ADMIN_SETTING_RULES)})
+
+@api.patch("/admin/settings/<string:key>")
+@login_required
+def update_admin_setting(key):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data=request.get_json(silent=True) or {}
+    value,error=validate_admin_setting(key,data.get("value"))
+    if error: return fail(error)
+    row=SystemSetting.query.filter_by(key=key).first()
+    if not row: row=SystemSetting(key=key,value=value); db.session.add(row)
+    else: row.value=value
+    log_activity("admin_setting_updated",{"key":key,"value":value})
+    db.session.commit()
+    return jsonify({"ok":True,"key":key,"value":value})
+
+@api.post("/admin/assistant/proposals")
+@login_required
+def admin_assistant_propose():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data=request.get_json(silent=True) or {}
+    prompt=str(data.get("prompt","")).strip()
+    if not prompt or len(prompt)>8000: return fail("دستور مدیر باید بین ۱ تا ۸۰۰۰ نویسه باشد.")
+    allowed=", ".join(ADMIN_SETTING_RULES.keys())
+    system=("You are AIMAX Admin Assistant. Analyze the administrator request and return ONLY valid JSON with keys "
+            "summary and actions. actions must be an array of objects {type:'set_setting',key,value}. "
+            "You may propose only these setting keys: "+allowed+". Never propose code execution, shell commands, "
+            "credential changes, role/permission changes, payments, user deletion, database deletion, or secret exposure. "
+            "If the request is outside the allow-list, return an empty actions array and explain the limitation in summary. "
+            "Do not claim any change has been applied. Respond in Persian.")
+    try:
+        answer,model=chat_completion([{"role":"system","content":system},{"role":"user","content":prompt}])
+    except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
+    except ProviderError as exc: return fail(str(exc),502,"provider_error")
+    try:
+        payload=json.loads(answer)
+        summary=str(payload.get("summary","پیشنهاد دستیار"))[:500]
+        raw_actions=payload.get("actions",[])
+        if not isinstance(raw_actions,list): raw_actions=[]
+    except (ValueError,TypeError,AttributeError):
+        summary=answer[:500]
+        raw_actions=[]
+    safe_actions=[]
+    for item in raw_actions[:20]:
+        if not isinstance(item,dict) or item.get("type")!="set_setting": continue
+        key=str(item.get("key",""))
+        value,error=validate_admin_setting(key,item.get("value"))
+        if not error: safe_actions.append({"type":"set_setting","key":key,"value":value})
+    proposal=AdminChangeRequest(requested_by=current_user.id,prompt=prompt,summary=summary,actions=safe_actions)
+    db.session.add(proposal)
+    log_activity("admin_ai_proposal_created",{"model":model,"actions":len(safe_actions)})
+    db.session.commit()
+    return jsonify({"ok":True,"proposal":proposal.public(),"model":model}),201
+
+@api.get("/admin/assistant/proposals")
+@login_required
+def admin_assistant_proposals():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows=AdminChangeRequest.query.order_by(AdminChangeRequest.created_at.desc()).limit(50).all()
+    return jsonify({"ok":True,"proposals":[x.public() for x in rows]})
+
+@api.post("/admin/assistant/proposals/<int:proposal_id>/decision")
+@login_required
+def decide_admin_proposal(proposal_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    proposal=AdminChangeRequest.query.get_or_404(proposal_id)
+    if proposal.status!="pending": return fail("این پیشنهاد قبلاً بررسی شده است.",409,"already_decided")
+    decision=(request.get_json(silent=True) or {}).get("decision")
+    if decision not in ("approve","reject"): return fail("تصمیم معتبر نیست.")
+    if decision=="approve":
+        for action in proposal.actions or []:
+            if action.get("type")!="set_setting": continue
+            key=action.get("key")
+            value,error=validate_admin_setting(key,action.get("value"))
+            if error: db.session.rollback(); return fail("یکی از تغییرات پیشنهاد دیگر معتبر نیست.")
+            row=SystemSetting.query.filter_by(key=key).first()
+            if not row: row=SystemSetting(key=key,value=value); db.session.add(row)
+            else: row.value=value
+    proposal.status="approved" if decision=="approve" else "rejected"
+    proposal.decided_by=current_user.id
+    from .models import now_utc
+    proposal.decided_at=now_utc()
+    log_activity("admin_ai_proposal_"+decision,{"proposal_id":proposal.id})
+    db.session.commit()
+    return jsonify({"ok":True,"proposal":proposal.public()})
 
 @api.get("/billing/plans")
 def billing_plans():
