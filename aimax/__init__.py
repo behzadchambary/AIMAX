@@ -50,9 +50,31 @@ def create_app(test_config=None):
     def index(): return render_template("index.html")
     @app.get("/api/health")
     def health():
-        try: db.session.execute(text("SELECT 1")); database="connected"
-        except Exception: database="unavailable"
-        return jsonify({"ok":database=="connected","service":"AIMAX","database":database,"provider_configured":app.config["AI_PROVIDER_CONFIGURED"]}),200 if database=="connected" else 503
+        try:
+            db.session.execute(text("SELECT 1"))
+            database="connected"
+        except Exception:
+            db.session.rollback()
+            database="unavailable"
+        dialect=db.engine.dialect.name
+        storage_configured=all(os.getenv(key) for key in ("AIMAX_S3_ENDPOINT_URL","AIMAX_S3_BUCKET","AIMAX_S3_ACCESS_KEY_ID","AIMAX_S3_SECRET_ACCESS_KEY"))
+        durable_database_configured=dialect=="postgresql"
+        warnings=[]
+        if dialect=="sqlite" and os.getenv("RENDER"):
+            warnings.append("sqlite_on_render_ephemeral_storage")
+        if not durable_database_configured:
+            warnings.append("persistent_postgresql_not_configured")
+        if not storage_configured:
+            warnings.append("private_object_storage_not_configured")
+        if not app.config["AI_PROVIDER_CONFIGURED"]:
+            warnings.append("ai_provider_not_configured")
+        return jsonify({
+            "ok":database=="connected","service":"AIMAX","database":database,
+            "database_engine":dialect,"persistent_database_configured":durable_database_configured,
+            "object_storage_configured":storage_configured,
+            "provider_configured":app.config["AI_PROVIDER_CONFIGURED"],
+            "warnings":warnings
+        }),200 if database=="connected" else 503
     @app.errorhandler(404)
     def not_found(error): return jsonify({"ok":False,"error":"not_found"}),404
     @app.errorhandler(500)
