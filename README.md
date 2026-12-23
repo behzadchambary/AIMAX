@@ -51,7 +51,7 @@ The AI adapter expects an OpenAI-compatible `POST /chat/completions` API. A prov
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
+cp env.example .env
 flask --app app.py run
 ```
 
