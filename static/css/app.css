@@ -35,3 +35,11 @@ nav a:hover,nav a.active{background:linear-gradient(100deg,#102b40,#21143b);bord
 .btn-outline:hover,.field:focus{border-color:var(--purple);box-shadow:0 0 0 2px #8b5cf61a}
 .status-dot{box-shadow:0 0 10px #00d3a5,0 0 15px #8b5cf655}
 @media(max-width:720px){.sidebar{background:linear-gradient(180deg,#130d24,#07111c 60%,#050b13);border-right-color:#493078}}
+
+/* Admin entry is grouped in the hamburger navigation; global identity uses black, neon blue and deep purple. */
+.admin-caption{color:#b18cff;border-top:1px solid #34205a;margin-top:12px;padding-top:17px}
+.admin-navigation a{background:linear-gradient(105deg,#0b2031,#21143b);border-color:#493078;color:#f1eaff}
+.admin-navigation a:hover,.admin-navigation a.active{border-color:var(--purple);box-shadow:inset 2px 0 var(--blue),0 0 18px #8b5cf622}
+.admin-navigation a small{margin-left:auto;color:#8f78bd;font-size:8px;letter-spacing:1px}
+html[dir=rtl] .admin-navigation a small{margin-left:0;margin-right:auto}
+#adminStats .panel{border-color:#3a2a60;background:linear-gradient(145deg,#101d30,#1b1230)}
