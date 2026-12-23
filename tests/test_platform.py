@@ -51,7 +51,7 @@ def test_register_login_and_project_ownership(client):
     assert len(client.get("/api/projects").get_json()["projects"]) == 1
     assert client.patch(f"/api/projects/{project_id}", json={"title": "Updated"}).status_code == 200
 
-def test_market_product_requires_admin_approval(client, app):
+def test_market_product_requires_admin_approval(client, app, monkeypatch):
     assert register(client).status_code == 201
     response = client.post("/api/market/products", json={
         "title": "Original template", "description": "A sample template",
@@ -63,6 +63,7 @@ def test_market_product_requires_admin_approval(client, app):
         user = User.query.filter_by(email="user@example.com").first()
         user.role = "owner"
         db.session.commit()
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "user@example.com")
     pending = client.get("/api/admin/products/pending").get_json()["products"]
     assert len(pending) == 1
     result = client.post(f"/api/admin/products/{pending[0]['id']}/review", json={"decision":"approve"})
@@ -102,3 +103,28 @@ def test_owner_role_does_not_authorize_wrong_render_email(client, monkeypatch):
     })
     monkeypatch.setenv("AIMAX_OWNER_EMAIL", "different@example.com")
     assert client.get("/api/admin/overview").status_code == 403
+
+
+def test_chat_requires_real_provider_and_does_not_fake_reply(client):
+    assert register(client).status_code == 201
+    response = client.post("/api/chat", json={
+        "message": "سلام، می‌توانی کمکم کنی؟",
+        "history": [],
+        "language": "fa"
+    })
+    assert response.status_code == 503
+    assert response.get_json()["error"] == "provider_not_configured"
+
+
+def test_existing_owner_can_bootstrap_with_server_secret(client, monkeypatch):
+    assert register(client, "chief@example.com").status_code == 201
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "chief@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD", "owner-bootstrap-secret")
+    client.post("/api/auth/logout")
+    response = client.post("/api/auth/login", json={
+        "email": "chief@example.com",
+        "password": "owner-bootstrap-secret"
+    })
+    assert response.status_code == 200
+    assert response.get_json()["user"]["role"] == "owner"
+    assert client.get("/api/admin/overview").status_code == 200
