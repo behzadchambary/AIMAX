@@ -1,5 +1,6 @@
 """AIMAX application factory and service wiring."""
 import os
+from datetime import timedelta
 from flask import Flask, render_template, jsonify
 from sqlalchemy import text
 from flask_wtf.csrf import CSRFProtect
@@ -25,6 +26,10 @@ def create_app(test_config=None):
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         WTF_CSRF_TIME_LIMIT=None,
         SESSION_COOKIE_HTTPONLY=True,
+        REMEMBER_COOKIE_DURATION=timedelta(days=30),
+        REMEMBER_COOKIE_HTTPONLY=True,
+        REMEMBER_COOKIE_SAMESITE="Lax",
+        REMEMBER_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production",
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production",
         AI_PROVIDER_CONFIGURED=bool(os.getenv("AIMAX_AI_BASE_URL") and os.getenv("AIMAX_AI_API_KEY") and os.getenv("AIMAX_AI_MODEL")),
