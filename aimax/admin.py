@@ -79,8 +79,8 @@ def overview():
 @admin_bp.get("/api/admin/settings/<key>")
 def get_setting(key):
     if not _authorized(): return _deny()
-    if key not in {"tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases","notifications","roles","credits","infrastructure"}: return jsonify(ok=False,error="Unknown settings section."),404
-    defaults = {"tools":[],"plans":[],"news_feed":{"enabled":False,"title":"AIMAX News","url":"","channel_name":""},"appearance":{"layout":"grid","columns":3},"usage_limits":{"daily_messages":20,"daily_tool_runs":10},"ai_providers":[],"payments":{"provider":"none","enabled":False},"marketplace":{"platform_percent":10,"seller_percent":90,"approval_required":True},"support":{"enabled":False,"contact":""},"security":{"session_hours":8,"require_approval":True},"releases":[],"notifications":[],"roles":["owner","admin","support","moderator","finance"],"credits":{"enabled":True,"default_balance":0},"infrastructure":{}}
+    if key not in {"tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases","notifications","roles","credits","infrastructure","command","manager","general_settings"}: return jsonify(ok=False,error="Unknown settings section."),404
+    defaults = {"tools":[],"plans":[],"news_feed":{"enabled":False,"title":"AIMAX News","url":"","channel_name":""},"appearance":{"layout":"grid","columns":3},"usage_limits":{"daily_messages":20,"daily_tool_runs":10},"ai_providers":[],"payments":{"provider":"none","enabled":False},"marketplace":{"platform_percent":10,"seller_percent":90,"approval_required":True},"support":{"enabled":False,"contact":""},"security":{"session_hours":8,"require_approval":True},"releases":[],"notifications":[],"roles":["owner","admin","support","moderator","finance"],"credits":{"enabled":True,"default_balance":0},"infrastructure":{},"command":{},"manager":{},"general_settings":{}}
     return jsonify(ok=True,value=_get(key,defaults.get(key,{})))
 @admin_bp.post("/api/admin/settings/<key>")
 @csrf.exempt
