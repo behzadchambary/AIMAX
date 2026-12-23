@@ -134,5 +134,23 @@ def admin_news():
 @admin_bp.get("/api/public/news")
 def public_news():
     feed=_get("news_feed",{"enabled":False,"title":"AIMAX News","url":""})
-    if not feed.get("enabled"): return jsonify(ok=True,enabled=False,items=[])
-    return jsonify(ok=True,enabled=True,title=feed.get("title","AIMAX News"),channel_name=feed.get("channel_name",""),items=[])
+    if not feed.get("enabled") or not feed.get("url"): return jsonify(ok=True,enabled=False,items=[])
+    try:
+        req=urllib.request.Request(feed["url"],headers={"User-Agent":"AIMAX-News/1.0","Accept":"application/rss+xml, application/atom+xml, application/xml"})
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args): return None
+        with urllib.request.build_opener(NoRedirect).open(req,timeout=6) as response: raw=response.read(1024*1024+1)
+        if len(raw)>1024*1024: raise ValueError()
+        root=ET.fromstring(raw); items=[]
+        for node in root.findall(".//item")[:8]:
+            def val(tag):
+                e=node.find(tag); return (e.text or "").strip() if e is not None else ""
+            items.append({"title":val("title")[:220],"link":val("link")[:800],"summary":val("description")[:450],"published":val("pubDate")[:80]})
+        if not items:
+            ns={"a":"http://www.w3.org/2005/Atom"}
+            for node in root.findall(".//a:entry",ns)[:8]:
+                link=node.find("a:link",ns)
+                items.append({"title":node.findtext("a:title",default="",namespaces=ns)[:220],"link":link.get("href","")[:800] if link is not None else "","summary":node.findtext("a:summary",default="",namespaces=ns)[:450],"published":node.findtext("a:updated",default="",namespaces=ns)[:80]})
+        return jsonify(ok=True,enabled=True,title=feed.get("title","AIMAX News"),channel_name=feed.get("channel_name",""),items=items)
+    except Exception:
+        return jsonify(ok=False,enabled=True,items=[],error="News source is temporarily unavailable."),502
