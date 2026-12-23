@@ -72,3 +72,39 @@ The application creates the initial tables on startup for this early foundation.
 
 ### Secure owner setup (Render)
 Set `AIMAX_OWNER_EMAIL` to the exact owner email and set `AIMAX_OWNER_BOOTSTRAP_PASSWORD` to a strong, unique secret in the Render service Environment. Keep both values private and never commit them to GitHub. Register the owner account using that exact email and bootstrap password; the server assigns the owner role only after the server-side check. Subsequent sign-ins use the account password. Owner access is also checked against the configured Render email on every admin request. If the owner email changes, update the Render variable deliberately; the old owner identity will no longer pass the owner check.
+
+
+## Persistent files and disaster recovery
+
+AIMAX now includes an S3-compatible private object-storage adapter, owner-scoped file upload/download/delete APIs, a full application-data snapshot/restore engine, an authenticated internal backup endpoint, and a Render Cron runner.
+
+### Required Render environment variables
+
+Set these on the **web service** (never commit credentials):
+- `AIMAX_S3_ENDPOINT_URL`: S3-compatible endpoint (Cloudflare R2, AWS S3, or compatible provider).
+- `AIMAX_S3_REGION`: provider region (use `auto` where the provider requires it).
+- `AIMAX_S3_BUCKET`: private bucket for user files.
+- `AIMAX_S3_ACCESS_KEY_ID` and `AIMAX_S3_SECRET_ACCESS_KEY`: restricted bucket credentials.
+- `AIMAX_BACKUP_S3_BUCKET`: a **different private bucket** dedicated to backups.
+- `AIMAX_S3_SERVER_SIDE_ENCRYPTION`: optional provider-supported value such as `AES256`.
+
+The backup bucket must be separate from the live-files bucket. The backup process copies all stored file objects to the backup bucket and stores a compressed, checksummed snapshot of every SQLAlchemy application table. Restore verifies the checksum and schema before replacing database rows. Keep bucket versioning and provider-side retention enabled where available.
+
+### Automatic backups
+
+Set `AIMAX_BACKUP_TOKEN` to a long random secret on the web service. Create a Render Cron Job in the same region with:
+- Build: `pip install -r requirements.txt`
+- Command: `python -m aimax.backup_runner`
+- Schedule: `0 2 * * *` (daily at 02:00 UTC)
+- `AIMAX_BACKUP_TARGET_URL=https://aimax-2sot.onrender.com`
+- `AIMAX_BACKUP_TOKEN` equal to the web service secret.
+
+The Cron runner calls the authenticated internal endpoint; it does not need database or object-storage credentials. A successful run appears in `/api/admin/backups`.
+
+### Important production prerequisite
+
+The current Render workspace audit found no Render Postgres instance and no `DATABASE_URL` environment variable on the web service. The application therefore falls back to SQLite on Render's ephemeral filesystem. That is **not durable** across service replacement/restarts. Before claiming production-safe persistence, provision a durable PostgreSQL database and migrate existing data; do not switch the connection string until the current SQLite data has been exported and verified. A paid Render Postgres plan is required for Render's managed point-in-time recovery; free Postgres is temporary and is not a durable production choice.
+
+### Restore safety
+
+Full restore is owner/admin-only and requires the exact confirmation string `RESTORE AIMAX <backup_id>`. Restore replaces application table contents with the selected backup and may invalidate sessions or remove accounts created after that backup. Test restore against a staging database before using it on production.
