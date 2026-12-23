@@ -316,3 +316,4 @@ def test_scheduled_backup_requires_secret_and_uses_object_storage(client, monkey
         headers={"Authorization":"Bearer scheduled-secret-token"})
     assert allowed.status_code == 200
     assert allowed.get_json()["ok"] is True
+
