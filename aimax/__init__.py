@@ -1,6 +1,7 @@
 """AIMAX application factory and service wiring."""
 import os
-from flask import Flask, render_template, jsonify\nfrom sqlalchemy import text
+from flask import Flask, render_template, jsonify
+from sqlalchemy import text
 from flask_wtf.csrf import CSRFProtect
 from .extensions import db, migrate, login_manager
 from .models import User
