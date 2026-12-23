@@ -65,7 +65,7 @@ def refresh_source(source_id, max_pages=25):
     source.etag=response.headers.get("ETag"); source.last_modified=response.headers.get("Last-Modified")
     indexed=0
     for url,feed_title in list(_urls(source,session))[:max_pages]:
-        if not _allowed(url) or not _robots_allows(url,session): continue
+        if not _allowed(url) or urllib.parse.urlparse(url).hostname != urllib.parse.urlparse(source.url).hostname or not _robots_allows(url,session): continue
         try:
             page=session.get(url,timeout=20,headers={"User-Agent":UA}); page.raise_for_status()
             parser=TextExtractor(); parser.feed(page.text[:2_000_000])
