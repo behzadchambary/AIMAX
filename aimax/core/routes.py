@@ -51,7 +51,8 @@ def ai_chat():
     safe_messages = []
     total_chars = 0
     for item in messages[-24:]:
-        if not isinstance(item, dict) or item.get("role") not in ("system", "user", "assistant"):
+        # System instructions are server-owned; never accept caller-supplied system roles.
+        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
             continue
         content = item.get("content")
         if not isinstance(content, str) or not content.strip():
