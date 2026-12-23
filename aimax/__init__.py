@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, render_template
 
 from aimax.config import Config
 from aimax.extensions import csrf, db, migrate
@@ -14,5 +14,9 @@ def create_app(config_object=Config):
 
     from aimax.core.routes import core_bp
     app.register_blueprint(core_bp, url_prefix="/api/v1")
+
+    @app.get("/")
+    def home():
+        return render_template("index.html")
 
     return app
