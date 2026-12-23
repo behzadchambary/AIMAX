@@ -4,7 +4,7 @@ import os
 from urllib.parse import quote
 import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from boto3.s3.transfer import TransferConfig
 
 class StorageNotConfigured(RuntimeError):
     pass
@@ -23,13 +23,19 @@ def backup_bucket():
 def client():
     if not configured():
         raise StorageNotConfigured("فضای ذخیره‌سازی امن هنوز پیکربندی نشده است.")
+    endpoint=os.getenv("AIMAX_S3_ENDPOINT_URL") or None
+    is_hf=bool(endpoint and "s3.hf.co" in endpoint.lower())
+    config_kwargs={"signature_version":"s3v4","s3":{"addressing_style":"path"}}
+    if is_hf:
+        config_kwargs["request_checksum_calculation"]="when_required"
+        config_kwargs["response_checksum_validation"]="when_required"
     return boto3.client(
         "s3",
-        endpoint_url=os.getenv("AIMAX_S3_ENDPOINT_URL") or None,
-        region_name=os.getenv("AIMAX_S3_REGION","auto"),
+        endpoint_url=endpoint,
+        region_name=os.getenv("AIMAX_S3_REGION","us-east-1" if is_hf else "auto"),
         aws_access_key_id=os.environ["AIMAX_S3_ACCESS_KEY_ID"],
         aws_secret_access_key=os.environ["AIMAX_S3_SECRET_ACCESS_KEY"],
-        config=Config(signature_version="s3v4",s3={"addressing_style":"path"}),
+        config=Config(**config_kwargs),
     )
 
 def bucket():
@@ -51,9 +57,13 @@ def upload_fileobj(fileobj, key, content_type):
         body.close()
         raise
     extra={"ContentType":content_type or "application/octet-stream"}
-    if os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"): extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
+    is_hf=bool("s3.hf.co" in os.getenv("AIMAX_S3_ENDPOINT_URL","").lower())
+    if not is_hf and os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"):
+        extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
+    transfer=TransferConfig(multipart_threshold=64*1024*1024,multipart_chunksize=64*1024*1024,
+        max_concurrency=1,use_threads=False)
     try:
-        s3.upload_fileobj(body,bucket(),key,ExtraArgs=extra)
+        s3.upload_fileobj(body,bucket(),key,ExtraArgs=extra,Config=transfer)
     finally:
         body.close()
     return size,digest.hexdigest()
@@ -83,5 +93,9 @@ def get_object(key,bucket_name=None):
 def upload_bytes(data,key,content_type,bucket_name=None):
     from io import BytesIO
     extra={"ContentType":content_type}
-    if os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"): extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
-    client().upload_fileobj(BytesIO(data),bucket_name or bucket(),key,ExtraArgs=extra)
+    is_hf=bool("s3.hf.co" in os.getenv("AIMAX_S3_ENDPOINT_URL","").lower())
+    if not is_hf and os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"):
+        extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
+    transfer=TransferConfig(multipart_threshold=64*1024*1024,multipart_chunksize=64*1024*1024,
+        max_concurrency=1,use_threads=False)
+    client().upload_fileobj(BytesIO(data),bucket_name or bucket(),key,ExtraArgs=extra,Config=transfer)
