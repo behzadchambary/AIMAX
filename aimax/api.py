@@ -1,5 +1,5 @@
 import os
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
@@ -116,9 +116,7 @@ def assistant_run():
         for item in history[-12:]:
             if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
                 messages.append({"role":item["role"],"content":item["content"][:6000]})
-    messages.append({"role":"user","content":"Project styles: "+str(styles)[:2000]+"
-Settings: "+str(settings)[:4000]+"
-Request: "+prompt})
+    messages.append({"role":"user","content":"Project styles: "+str(styles)[:2000]+"\nSettings: "+str(settings)[:4000]+"\nRequest: "+prompt})
     try:
         answer,model=chat_completion(messages)
     except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
