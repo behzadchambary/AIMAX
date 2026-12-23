@@ -2,12 +2,15 @@ import os
 import json
 import hashlib
 import secrets
+import hmac
+import uuid
+from werkzeug.utils import secure_filename
 from datetime import timedelta, timezone
 from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 
@@ -654,8 +657,50 @@ def project_versions(project_id):
 @login_required
 def user_files():
     rows = StoredFile.query.filter_by(user_id=current_user.id).filter(StoredFile.deleted_at.is_(None)).order_by(StoredFile.created_at.desc()).limit(200).all()
-    return jsonify({"ok":True,"files":[x.public() for x in rows],"storage_backend_configured":False,
-        "message":"فعلاً فقط فراداده فایل‌ها قابل ثبت است؛ اتصال فضای ذخیره‌سازی فایل هنوز انجام نشده است."})
+    from .storage import configured
+    return jsonify({"ok":True,"files":[x.public() for x in rows],"storage_backend_configured":configured()})
+
+@api.post("/files")
+@login_required
+def upload_user_file():
+    uploaded=request.files.get("file")
+    if not uploaded or not uploaded.filename: return fail("فایلی برای بارگذاری انتخاب نشده است.")
+    from .storage import configured, upload_fileobj
+    if not configured(): return fail("فضای ذخیره‌سازی فایل هنوز به AIMAX متصل نشده است؛ تنظیمات S3/R2 لازم است.",503,"storage_not_configured")
+    name=secure_filename(uploaded.filename)[:180] or "upload.bin"
+    project_id=request.form.get("project_id",type=int)
+    if project_id and not Project.query.filter_by(id=project_id,user_id=current_user.id).first():
+        return fail("پروژه متعلق به این حساب نیست.",403,"project_forbidden")
+    key=f"files/{current_user.id}/{uuid.uuid4().hex}_{name}"
+    try:
+        size,digest=upload_fileobj(uploaded.stream,key,uploaded.mimetype or "application/octet-stream")
+        row=StoredFile(user_id=current_user.id,project_id=project_id,original_name=name,object_key=key,
+            content_type=uploaded.mimetype or "application/octet-stream",size_bytes=size,
+            checksum_sha256=digest,status="stored")
+        db.session.add(row); log_activity("file_uploaded",{"name":name,"size_bytes":size})
+        db.session.commit()
+        return jsonify({"ok":True,"file":row.public()}),201
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("AIMAX file upload failed")
+        return fail("بارگذاری فایل انجام نشد؛ اتصال فضای ذخیره‌سازی را بررسی کنید.",502,"storage_upload_failed")
+
+@api.get("/files/<int:file_id>/download")
+@login_required
+def download_user_file(file_id):
+    row=StoredFile.query.filter_by(id=file_id,user_id=current_user.id,deleted_at=None,status="stored").first_or_404()
+    from .storage import presigned_download
+    try: return jsonify({"ok":True,"url":presigned_download(row.object_key,row.original_name,300),"expires_in":300})
+    except Exception: return fail("لینک دانلود در دسترس نیست؛ فضای ذخیره‌سازی را بررسی کنید.",503,"storage_unavailable")
+
+@api.delete("/files/<int:file_id>")
+@login_required
+def soft_delete_user_file(file_id):
+    row=StoredFile.query.filter_by(id=file_id,user_id=current_user.id,deleted_at=None).first_or_404()
+    row.deleted_at=now_utc()
+    log_activity("file_deleted",{"file_id":row.id})
+    db.session.commit()
+    return jsonify({"ok":True,"message":"فایل از فهرست شما حذف شد؛ نسخه پشتیبان طبق سیاست نگهداری باقی می‌ماند."})
 
 @api.get("/admin/storage/overview")
 @login_required
@@ -666,8 +711,8 @@ def admin_storage_overview():
     return jsonify({"ok":True,"users":User.query.count(),"projects":Project.query.count(),
         "project_versions":ProjectVersion.query.count(),"conversations":ChatConversation.query.count(),
         "messages":ChatMessage.query.count(),"file_records":StoredFile.query.count(),
-        "assistant_grants":AssistantAccessGrant.query.count(),"storage_backend_configured":False,
-        "backup_backend_configured":False,
+        "assistant_grants":AssistantAccessGrant.query.count(),"storage_backend_configured":__import__("aimax.storage",fromlist=["configured"]).configured(),
+        "backup_backend_configured":__import__("aimax.storage",fromlist=["configured"]).configured(),
         "limitations":["فایل‌های باینری هنوز به Object Storage متصل نیستند.","پشتیبان‌گیری خودکار و بازیابی کامل هنوز پیکربندی نشده‌اند."]})
 
 @api.get("/admin/data/users/<int:user_id>")
@@ -774,3 +819,71 @@ def specialist_assistant_data():
     _audit_data_access("assistant",grant.assistant_id,user.id,resource,"read",{"grant_id":grant.id})
     db.session.commit()
     return jsonify({"ok":True,"data":payload,"scope":resource,"audit_logged":True})
+
+
+@api.get("/admin/backups")
+@login_required
+def admin_list_backups():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows=BackupRun.query.filter_by(status="completed").order_by(BackupRun.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"backups":[{"backup_id":x.backup_id,"created_at":x.created_at.isoformat(),
+        "size_bytes":x.size_bytes,"checksum_sha256":x.checksum_sha256,"trigger":x.trigger,"details":x.details} for x in rows]})
+
+@api.post("/admin/backups/create")
+@login_required
+def admin_create_backup():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    try:
+        from .backup import create_backup
+        row=create_backup(trigger="manual",actor_id=current_user.id)
+        _audit_data_access("admin",current_user.id,None,"backup","create",{"backup_id":row.backup_id})
+        db.session.commit()
+        return jsonify({"ok":True,"backup":{"backup_id":row.backup_id,"created_at":row.created_at.isoformat(),
+            "size_bytes":row.size_bytes,"checksum_sha256":row.checksum_sha256,"details":row.details}}),201
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception("AIMAX manual backup failed")
+        return fail("ساخت نسخه پشتیبان ناموفق بود: "+str(exc)[:300],503,"backup_failed")
+
+@api.post("/admin/backups/restore")
+@login_required
+def admin_restore_backup():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data=request.get_json(silent=True) or {}
+    backup_id=str(data.get("backup_id","")).strip()
+    confirmation=str(data.get("confirmation","")).strip()
+    if not backup_id or confirmation!="RESTORE AIMAX "+backup_id:
+        return fail("برای بازیابی کامل، عبارت تأیید دقیق RESTORE AIMAX به‌همراه شناسه نسخه لازم است.")
+    actor_id=current_user.id
+    try:
+        from .backup import restore_backup
+        source=BackupRun.query.filter_by(backup_id=backup_id,status="completed").first()
+        if not source: return fail("نسخه پشتیبان پیدا نشد.",404,"backup_not_found")
+        saved={"backup_id":source.backup_id,"object_key":source.object_key,"size_bytes":source.size_bytes,
+            "checksum_sha256":source.checksum_sha256,"trigger":source.trigger,"details":source.details}
+        result=restore_backup(backup_id)
+        if not BackupRun.query.filter_by(backup_id=backup_id).first():
+            db.session.add(BackupRun(**saved,status="completed",created_by=actor_id))
+        _audit_data_access("admin",actor_id,None,"backup","restore",{"backup_id":backup_id,"result":result})
+        db.session.commit()
+        return jsonify({"ok":True,"restored":result,"warning":"اطلاعات دیتابیس به وضعیت نسخه انتخاب‌شده بازگشت؛ نشست‌ها و داده‌های ایجادشده پس از آن ممکن است دیگر معتبر نباشند."})
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception("AIMAX restore failed")
+        return fail("بازیابی کامل انجام نشد: "+str(exc)[:300],503,"restore_failed")
+
+@api.post("/internal/backups/run")
+def internal_backup_run():
+    expected=os.getenv("AIMAX_BACKUP_TOKEN","")
+    auth=request.headers.get("Authorization","")
+    supplied=auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not expected or not supplied or not hmac.compare_digest(expected,supplied):
+        return fail("مجوز اجرای پشتیبان‌گیری معتبر نیست.",401,"backup_auth_required")
+    try:
+        from .backup import create_backup
+        row=create_backup(trigger="scheduled",actor_id=None)
+        return jsonify({"ok":True,"backup_id":row.backup_id,"size_bytes":row.size_bytes,"details":row.details})
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception("AIMAX scheduled backup failed")
+        return fail("پشتیبان‌گیری خودکار ناموفق بود: "+str(exc)[:300],503,"backup_failed")
