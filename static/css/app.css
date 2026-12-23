@@ -56,3 +56,40 @@ nav a{font-size:14px;padding:13px 12px;min-height:45px}
 .tool-card strong{font-size:16px}
 .tool-card small{font-size:12px}
 .admin-navigation a small{font-size:9px}
+
+/* Refined AIMAX navigation, compact tool tiles and bespoke icon system */
+.mobile-menu{display:grid;place-items:center;min-width:44px;min-height:44px;font-size:21px}
+.app-shell.menu-collapsed{grid-template-columns:0 minmax(0,1fr)}
+.app-shell.menu-collapsed .sidebar{width:0;min-width:0;padding-left:0;padding-right:0;overflow:hidden;border:0}
+.tool-card{grid-template-columns:58px minmax(0,1fr);grid-template-rows:1fr;min-height:100px;align-items:center;text-align:start;padding:17px 18px}
+.tool-card strong{font-size:16px;align-self:center;line-height:1.5}
+.tool-card small{display:none!important}
+.tool-card-icon{grid-row:auto;width:54px;height:54px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#102d48,#15102a 90%);border:1px solid #28618b;color:#69dcff;box-shadow:inset 0 0 18px #00bfff13,0 0 17px #00bfff10;position:relative;overflow:hidden}
+.tool-card-icon:before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,#00bfff19,transparent 55%,#8b5cf622);pointer-events:none}
+.tool-card-icon svg{width:29px;height:29px;position:relative;filter:drop-shadow(0 0 5px #00bfff55)}
+.tool-card:nth-child(4n+2) .tool-card-icon{color:#a98cff;border-color:#6549a1}
+.tool-card:nth-child(4n+3) .tool-card-icon{color:#52caff;border-color:#287eaa}
+.tool-card:nth-child(4n) .tool-card-icon{color:#c09aff;border-color:#7651ad}
+.tool-card:hover .tool-card-icon{box-shadow:0 0 20px #00bfff2b,inset 0 0 20px #8b5cf62b;transform:translateY(-1px)}
+.card-arrow{bottom:12px}
+.admin-navigation a{min-height:52px;font-size:15px}
+.admin-navigation a span{font-size:15px}
+.info-grid,.admin-section-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0}
+.info-card{padding:21px}
+.info-card h2{font-size:18px;margin:9px 0}
+.info-card p{color:var(--muted);font-size:13px;line-height:1.8}
+.info-symbol{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;color:#75dfff;background:linear-gradient(145deg,#10334b,#201238);border:1px solid #315d8a;font-size:21px}
+.info-content{font-size:14px;line-height:1.9}
+.feature-list{padding-inline-start:22px;color:#c6d9e7}
+.feature-list li{padding:5px 0}
+.info-status{margin:20px 0;padding:13px 15px;border:1px solid #25465e;border-radius:12px;background:#081725}
+.info-status p{margin:5px 0 0;color:var(--muted);font-size:12px}
+.credit-balance{display:flex;align-items:center;justify-content:space-between;padding:18px;border:1px solid #215a7b;border-radius:13px;background:linear-gradient(120deg,#0b2539,#17102a);margin-bottom:20px}
+.credit-balance strong{font-size:32px;color:#6edbff}
+#adminLoginForm .field{min-height:49px;font-size:16px;letter-spacing:.2px}
+#adminLoginForm .field-label{font-size:14px;margin-top:18px}
+#adminLoginSubmit{min-height:49px;font-size:15px}
+#adminLoginStatus{min-height:22px;font-size:12px}
+.admin-section-grid .panel{text-align:start;color:inherit;cursor:pointer}
+.admin-section-grid .panel:hover{border-color:var(--blue)}
+@media(max-width:720px){.app-shell.menu-collapsed{grid-template-columns:minmax(0,1fr)}.app-shell.menu-collapsed .sidebar{display:none}.tool-card{grid-template-columns:48px minmax(0,1fr);min-height:83px;padding:12px}.tool-card-icon{width:45px;height:45px;border-radius:13px}.tool-card-icon svg{width:25px;height:25px}.tool-card strong{font-size:14px}.info-grid,.admin-section-grid{grid-template-columns:1fr}.mobile-menu{display:grid}}
