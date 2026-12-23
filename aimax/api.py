@@ -10,7 +10,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 from .knowledge_engine import search_knowledge, knowledge_context
@@ -176,10 +176,108 @@ def knowledge_search():
 @api.get("/knowledge/status")
 @login_required
 def knowledge_status():
-    count=KnowledgeEntry.query.filter_by(status="published").count()
-    return jsonify({"ok":True,"engine":"aimax-hybrid-v1","mode":"ranked-postgresql-retrieval","published_entries":count,
-                    "semantic_embeddings":False,"haystack_enabled":False,
-                    "message":"بازیابی رتبه‌بندی‌شده فعال است؛ بردارسازی معنایی در مرحله بعد به مدل embedding و منابع محاسباتی نیاز دارد."})
+    from .knowledge_engine import embedding_status
+    from sqlalchemy import text
+    vector_ready=False
+    if db.engine.dialect.name=="postgresql":
+        try:
+            vector_ready=bool(db.session.execute(text("SELECT 1 FROM pg_extension WHERE extname='vector'")).scalar())
+        except Exception: db.session.rollback()
+    return jsonify({"ok":True,"engine":"bge-m3-pgvector" if vector_ready else "lexical-fallback",
+        "embedding":embedding_status(),"pgvector_enabled":vector_ready,
+        "published_entries":KnowledgeEntry.query.filter_by(status="published").count(),
+        "published_chunks":KnowledgeChunk.query.filter_by(status="published").count(),
+        "sources":KnowledgeSource.query.count()})
+
+@api.get("/knowledge/search")
+@login_required
+def knowledge_search():
+    question=str(request.args.get("q","")).strip()
+    if not question: return fail("عبارت جست‌وجو را وارد کنید.")
+    if len(question)>2000: return fail("عبارت جست‌وجو بیش از حد طولانی است.")
+    results=search_knowledge(question,limit=8)
+    return jsonify({"ok":True,"results":results,"count":len(results),"engine":"bge-m3-pgvector"})
+
+@api.get("/admin/knowledge/sources")
+@login_required
+def admin_knowledge_sources():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows=KnowledgeSource.query.order_by(KnowledgeSource.created_at.desc()).limit(300).all()
+    return jsonify({"ok":True,"sources":[{"id":x.id,"name":x.name,"url":x.url,"source_type":x.source_type,
+        "language":x.language,"license":x.license_name,"permission_confirmed":x.permission_confirmed,
+        "enabled":x.enabled,"last_checked_at":x.last_checked_at.isoformat() if x.last_checked_at else None,
+        "last_success_at":x.last_success_at.isoformat() if x.last_success_at else None,"last_error":x.last_error} for x in rows]})
+
+@api.post("/admin/knowledge/sources")
+@login_required
+def admin_add_knowledge_source():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data=request.get_json(silent=True) or {}
+    name=str(data.get("name","")).strip()[:180]; url=str(data.get("url","")).strip()
+    kind=str(data.get("source_type","rss")).strip()
+    license_name=str(data.get("license","")).strip()[:120]
+    permission=bool(data.get("permission_confirmed",False))
+    from urllib.parse import urlparse
+    parsed=urlparse(url)
+    if not name or parsed.scheme!="https" or not parsed.hostname or kind not in {"rss","sitemap"} or not license_name or not permission:
+        return fail("نام، نشانی HTTPS، نوع RSS/Sitemap، مجوز محتوا و تأیید اجازه استفاده الزامی است.")
+    if KnowledgeSource.query.filter_by(url=url).first(): return fail("این منبع قبلاً ثبت شده است.")
+    row=KnowledgeSource(name=name,url=url,source_type=kind,language=str(data.get("language","fa"))[:12],
+        license_name=license_name,permission_confirmed=True,enabled=bool(data.get("enabled",False)),created_by=current_user.id)
+    db.session.add(row); db.session.commit()
+    return jsonify({"ok":True,"source_id":row.id,"message":"منبع ثبت شد؛ مطالب جدید ابتدا پیش‌نویس هستند."}),201
+
+@api.post("/admin/knowledge/sources/<int:source_id>/refresh")
+@login_required
+def admin_refresh_knowledge_source(source_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    try:
+        from .knowledge_ingestion import refresh_source
+        result=refresh_source(source_id)
+        return jsonify({"ok":True,"result":result})
+    except Exception as exc:
+        db.session.rollback(); return fail("به‌روزرسانی منبع ناموفق بود: "+str(exc)[:250],503,"ingestion_failed")
+
+@api.get("/admin/knowledge/review")
+@login_required
+def admin_knowledge_review():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows=KnowledgeChunk.query.filter_by(status="draft").order_by(KnowledgeChunk.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"items":[{"id":x.id,"title":x.title,"content":x.content[:2000],"source_url":x.source_url,
+        "created_at":x.created_at.isoformat()} for x in rows]})
+
+@api.post("/admin/knowledge/review/<int:chunk_id>")
+@login_required
+def admin_review_knowledge_chunk(chunk_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    row=KnowledgeChunk.query.get_or_404(chunk_id)
+    action=str((request.get_json(silent=True) or {}).get("action",""))
+    if action not in {"publish","reject"}: return fail("عملیات باید publish یا reject باشد.")
+    row.status="published" if action=="publish" else "rejected"
+    row.published_at=now_utc() if action=="publish" else None
+    db.session.commit()
+    if action=="publish":
+        try:
+            from .knowledge_engine import index_pending_chunks
+            index_pending_chunks(1)
+        except Exception: current_app.logger.exception("Knowledge embedding deferred")
+    return jsonify({"ok":True,"status":row.status})
+
+@api.post("/internal/knowledge/refresh")
+def internal_knowledge_refresh():
+    expected=os.getenv("AIMAX_KNOWLEDGE_CRON_TOKEN","")
+    auth=request.headers.get("Authorization",""); supplied=auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not expected or not supplied or not hmac.compare_digest(expected,supplied):
+        return fail("مجوز اجرای به‌روزرسانی معتبر نیست.",401,"knowledge_auth_required")
+    try:
+        from .knowledge_ingestion import refresh_enabled_sources
+        from .knowledge_engine import index_pending_chunks
+        refreshed=refresh_enabled_sources()
+        indexed=index_pending_chunks(32)
+        return jsonify({"ok":True,"sources":refreshed,"embedded_chunks":indexed})
+    except Exception as exc:
+        db.session.rollback(); current_app.logger.exception("Scheduled knowledge refresh failed")
+        return fail("به‌روزرسانی خودکار ناموفق بود: "+str(exc)[:250],503,"knowledge_refresh_failed")
 
 @api.post("/chat")
 @login_required
