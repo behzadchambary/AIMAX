@@ -183,7 +183,7 @@ def knowledge_status():
         try:
             vector_ready=bool(db.session.execute(text("SELECT 1 FROM pg_extension WHERE extname='vector'")).scalar())
         except Exception: db.session.rollback()
-    return jsonify({"ok":True,"engine":"bge-m3-pgvector" if vector_ready else "lexical-fallback",
+    return jsonify({"ok":True,"engine":"bge-m3-pgvector" if vector_ready and embedding_status()["configured"] else "lexical-fallback" if vector_ready else "lexical-fallback",
         "embedding":embedding_status(),"pgvector_enabled":vector_ready,
         "published_entries":KnowledgeEntry.query.filter_by(status="published").count(),
         "published_chunks":KnowledgeChunk.query.filter_by(status="published").count(),
