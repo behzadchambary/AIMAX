@@ -2,7 +2,7 @@
 import base64, gzip, hashlib, json, os, uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from sqlalchemy import Date, DateTime, LargeBinary, Numeric
+from sqlalchemy import Date, DateTime, LargeBinary, Numeric, text
 from .extensions import db
 from .models import BackupRun, StoredFile
 from .storage import bucket, backup_bucket, backup_configured as configured, copy_object, get_object, upload_bytes
@@ -78,6 +78,17 @@ def restore_backup(backup_id):
             for row in rows:
                 clean={column.name:_decode(row.get(column.name),column) for column in table.columns if column.name in row}
                 connection.execute(table.insert().values(**clean))
+        if connection.dialect.name=="postgresql":
+            preparer=connection.dialect.identifier_preparer
+            for table in db.metadata.sorted_tables:
+                primary=list(table.primary_key.columns)
+                if len(primary)==1 and getattr(primary[0].type,"python_type",None) is int:
+                    table_name=preparer.quote(table.name)
+                    column_name=preparer.quote(primary[0].name)
+                    connection.execute(text(
+                        f"SELECT setval(pg_get_serial_sequence(:table_name, :column_name), "
+                        f"COALESCE(MAX({column_name}), 1), MAX({column_name}) IS NOT NULL) FROM {table_name}"
+                    ),{"table_name":table.name,"column_name":primary[0].name})
     db.session.expire_all()
     return {"backup_id":backup_id,"tables":len(payload["tables"]),
         "rows":sum(len(v) for v in payload["tables"].values()),"files":len(payload.get("file_objects",[]))}
