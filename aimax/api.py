@@ -178,7 +178,7 @@ def knowledge_search():
 def knowledge_status():
     count=KnowledgeEntry.query.filter_by(status="published").count()
     return jsonify({"ok":True,"engine":"aimax-hybrid-v1","mode":"ranked-postgresql-retrieval","published_entries":count,
-                    "semantic_embeddings":False,"haystack_enabled":True,
+                    "semantic_embeddings":False,"haystack_enabled":False,
                     "message":"بازیابی رتبه‌بندی‌شده فعال است؛ بردارسازی معنایی در مرحله بعد به مدل embedding و منابع محاسباتی نیاز دارد."})
 
 @api.post("/chat")
