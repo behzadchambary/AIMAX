@@ -11,41 +11,9 @@ const t=k=>(I18N[lang]||I18N.en)[k]||I18N.en[k]||k;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};const token=$('meta[name="csrf-token"]')?.content;if(token)headers["X-CSRFToken"]=token;const r=await fetch(url,{...opts,headers,credentials:"same-origin"});const data=await r.json().catch(()=>({}));if(!r.ok||data.ok===false)throw new Error(data.message||data.error||"Request failed");return data;}
 function applyLanguage(){if(!I18N[lang])lang="fa";document.documentElement.lang=lang;document.documentElement.dir=["fa","ar"].includes(lang)?"rtl":"ltr";$("#language").value=lang;document.querySelectorAll("[data-i18n]").forEach(n=>n.textContent=t(n.dataset.i18n));}
 function localizedTool(tool){const names={chat:"چت هوشمند",game_studio:"استودیو بازی‌سازی",website_builder:"سازنده وب‌سایت",app_builder:"سازنده اپلیکیشن",image_studio:"استودیو تصویر",video_studio:"استودیو ویدئو",music_voice:"استودیو موسیقی و صدا",content_studio:"استودیو محتوا",code_assistant:"دستیار برنامه‌نویسی",file_analyzer:"تحلیل‌گر فایل",web_search:"جست‌وجوی وب",workflow:"گردش‌کار هوشمند",data_analysis:"تحلیل داده",ocr:"استخراج متن از تصویر",export_center:"مرکز خروجی",projects:"فضای پروژه‌ها",smart_memory:"حافظه هوشمند",model_center:"مرکز مدل‌ها",translation:"استودیو ترجمه",document_creator:"ساخت اسناد",presentation_studio:"ساخت ارائه",voice_assistant:"دستیار صوتی",research_studio:"استودیو پژوهش",seo_studio:"استودیو سئو",marketing_studio:"استودیو بازاریابی",automation_studio:"استودیو خودکارسازی",education_studio:"استودیو آموزش",business_studio:"استودیو کسب‌وکار",three_d_studio:"استودیو سه‌بعدی"};return lang==="fa"?{...tool,name:names[tool.id]||tool.name,description:tool.id==="chat"?"دستیار گفت‌وگوی عمومی AIMAX":"فضای تخصصی هوش مصنوعی برای طراحی، ساخت و بهبود پروژه"}:tool;}
-function tile(tool){const item=localizedTool(tool);return '<button class="tool-card" data-tool="'+esc(item.id)+'"><span class="tool-card-icon">'+glyph(item.id)+'</span><strong>'+esc(item.name)+'</strong><span class="card-arrow">↗</span></button>';}
-function glyph(id){
- const paths={
- game_studio:'<path d="M7 4h10l2 5 2 2-1 8h-4l-2-3h-4l-2 3H4l-1-8 2-2z"/><path d="M8 9v4m-2-2h4m6-1h.01M18 12h.01"/>',
- website_builder:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5m4 4h5m-5 3h7"/>',
- app_builder:'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4m-3 13h2"/>',
- image_studio:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-4 5 6"/>',
- video_studio:'<rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-3v10l-4-3zM9 9l4 3-4 3z"/>',
- music_voice:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
- content_studio:'<path d="M5 19 19 5l-3-3L3 15v4zM13 5l3 3M3 21h18"/>',
- code_assistant:'<path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-10-2 12"/>',
- file_analyzer:'<path d="M6 2h8l5 5v15H6zM14 2v6h5M9 13h7m-7 4h7"/>',
- web_search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M8 10h5m-2.5-2.5v5"/>',
- workflow:'<rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/><rect x="14" y="3" width="7" height="6" rx="1"/><path d="M10 6h4m-7 3v9h7"/>',
- data_analysis:'<path d="M4 20V11h4v9zm6 0V4h4v16zm6 0v-7h4v7z"/>',
- ocr:'<path d="M4 8V4h4m8 0h4v4M20 16v4h-4M8 20H4v-4M7 12h10m-8-3v6m6-6v6"/>',
- export_center:'<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>',
- projects:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
- smart_memory:'<path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 12h6m-3-3v6"/>',
- model_center:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>',
- translation:'<path d="M4 5h11M9 3v2m4 0c-.5 5-3 8-7 10m1-7c1 3 3 5 6 6m-2 5 4-9 4 9m-6-3h5"/>',
- document_creator:'<path d="M6 2h8l5 5v15H6zM14 2v6h5M9 13h7m-7 4h7"/>',
- presentation_studio:'<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M12 17v4m-4 0h8M7 13l3-4 3 2 4-5"/>',
- voice_assistant:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8"/>',
- research_studio:'<circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M10 7v6m-3-3h6"/>',
- seo_studio:'<path d="M4 18V6m0 12h17M7 14l4-4 3 2 6-7m-4 0h4v4"/>',
- marketing_studio:'<path d="m3 11 18-7-5 17-4-7-9-3zM12 14l-2 7"/>',
- automation_studio:'<path d="M4 7h12m-4-4 4 4-4 4M20 17H8m4-4-4 4 4 4"/>',
- education_studio:'<path d="m2 9 10-5 10 5-10 5zM6 11v5c4 3 8 3 12 0v-5m4-2v7"/>',
- business_studio:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3m-13 5h18m-11 0v2h4v-2"/>',
- three_d_studio:'<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/>',
- chat:'<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8 8 0 0 1-4-.9L3 20l1.5-4A7.4 7.4 0 0 1 4 12c0-4.1 3.6-7.5 8-7.5s8 3.1 8 7z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>'
- };
- return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[id]||'<path d="M12 3 21 12 12 21 3 12z"/>')+'</svg>';
-}
+const iconPaths={"chat":"M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z","game_studio":"M7 8h10a4 4 0 0 1 3.8 5.2l-.8 2.6a2 2 0 0 1-3.3.8L14.5 14h-5l-2.2 2.6a2 2 0 0 1-3.3-.8l-.8-2.6A4 4 0 0 1 7 8Z","website_builder":"M3.5 4.5h17v15h-17z M4 8h16 M8 12h4m-4 3h8","app_builder":"M7 2.5h10v19H7z M10 5h4m-3 13h2","image_studio":"M3 4h18v16H3z M9 10a1.7 1.7 0 1 0 0-.1 M4 17l5-5 3 3 3-4 5 6","video_studio":"M3 5h13v14H3z M16 10l5-3v10l-5-3z","music_voice":"M9 18V5l11-2v13 M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6","content_studio":"M5 3.5h10l4 4V20H5z M14 4v5h5 M8 13h8m-8 4h6","code_assistant":"m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16","file_analyzer":"M6 3.5h8l4 4V20H6z M14 4v4h4m-9 5h5m-5 3h5","web_search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13 M16 16l5 5","workflow":"M3 3h6v6H3z M15 15h6v6h-6z M15 3h6v6h-6z M9 6h6m-9 3v6a3 3 0 0 0 3 3h6","data_analysis":"M4 20V11m5 9V4m5 16v-7m5 7V7","ocr":"M4 8V5h4m8 0h4v3m0 8v3h-4m-8 0H4v-3 M7 12h10m-8-3v6m6-6v6","export_center":"M12 3v12m-5-5 5 5 5-5 M4 17v3h16v-3","projects":"M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9H3z","smart_memory":"M8 4a3 3 0 0 0-3 3 3 3 0 0 0 0 6 3 3 0 0 0 3 5h8a3 3 0 0 0 3-5 3 3 0 0 0 0-6 3 3 0 0 0-3-3z M12 4v14","model_center":"m12 2.8 8 4.6v9.2l-8 4.6-8-4.6V7.4z M4.5 7.5 12 12l7.5-4.5M12 12v9","translation":"M4 5h10M9 3v2c0 5-2 8-6 10m2-6c1 3 3 5 6 6m1 4 4-10 4 10m-7-3h6","document_creator":"M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7m-7 4h7","presentation_studio":"M3 4h18v13H3z M12 17v4m-4 0h8m-8-9 3-3 2 2 3-4","voice_assistant":"M9 3h6v12H9z M5 11a7 7 0 0 0 14 0m-7 7v3m-4 0h8","research_studio":"M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M14.5 14.5l5 5 M7 10h6","seo_studio":"M4 19V5m0 14h17m-14-4 4-4 3 2 5-6m-4 0h4v4","marketing_studio":"M3 11l18-7-5 17-4-7z M12 14l-5 6-1-7","automation_studio":"M12 3v3m0 12v3M3 12h3m12 0h3 M5.6 5.6l2 2m8.8 8.8 2 2m0-12.8-2 2m-8.8 8.8-2 2 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8","education_studio":"m2 9 10-5 10 5-10 5z M6 11v5c4 3 8 3 12 0v-5m4-2v6","business_studio":"M3 7h18v14H3z M8 7V4h8v3m-13 5h18m-11 0v2h4v-2","three_d_studio":"m12 2.8 8 4.6v9.2l-8 4.6-8-4.6V7.4z M4.5 7.5 12 12l7.5-4.5M12 12v9"};
+function glyph(id){return '<svg class="tool-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(iconPaths[id]||'M12 3v18M3 12h18')+'"/></svg>';}
+function tile(tool){const item=localizedTool(tool);return '<button class="tool-card" data-tool="'+esc(item.id)+'"><span class="tool-glyph">'+glyph(item.id)+'</span><strong>'+esc(item.name)+'</strong><span class="card-arrow">↗</span></button>';}
 function setPage(page){location.hash=page;render(page);}
 function render(page=(location.hash.slice(1)||"home")){
  applyLanguage();document.querySelectorAll("[data-page]").forEach(a=>a.classList.toggle("active",a.dataset.page===page));$("#pageName").textContent=page.replaceAll("_"," ");$("#sidebar").classList.remove("open");
