@@ -60,5 +60,9 @@ def create_app(test_config=None):
         app.logger.exception("Unhandled AIMAX server error")
         return jsonify({"ok":False,"error":"internal_server_error"}),500
     with app.app_context():
+        if db.engine.dialect.name == "postgresql":
+            # pgvector must exist before SQLAlchemy creates VECTOR(1024) columns.
+            db.session.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            db.session.commit()
         db.create_all()
     return app
