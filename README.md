@@ -127,3 +127,16 @@ Set `AIMAX_VECTOR_SEARCH_ENABLED=true` only after PostgreSQL has the pgvector ex
 The application startup creates the pgvector extension on PostgreSQL before creating the vector column. Existing production databases still require a controlled schema migration/deployment and backup before rollout. This branch's initial schema uses `create_all`; for established production databases, run a reviewed migration before activating vector queries.
 
 Sources are never bulk-imported from Google results. Only sources for which the administrator has recorded a valid license or explicit permission should be registered. Automatic refresh does not auto-publish content.
+
+## Core tool activation and infrastructure readiness
+
+The authenticated `GET /api/engines/status` endpoint reports which concrete generation adapters are configured. It distinguishes AI text planning from real image/video generation, Android builds, game builds, and project packaging. A configured chat model must never be presented as a functioning media or APK engine.
+
+The health endpoint reports the database engine, PostgreSQL configuration, private object-storage configuration, and actionable warnings. PostgreSQL configuration alone does not prove provider durability; verify retention and restore behavior before production use.
+
+For the free-budget core rollout, implement and test in this order:
+1. Durable database and private file storage selection (do not migrate production data without a verified backup).
+2. A bounded background-job runner and artifact lifecycle.
+3. Code/project generation for Website Builder, App Builder, and Game Studio, followed by ZIP packaging and preview.
+4. Image generation only through a genuinely free/self-hosted model runtime with sufficient compute.
+5. Video generation last; do not promise hosted video inference on the current free Render web instance.
