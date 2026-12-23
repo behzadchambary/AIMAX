@@ -98,3 +98,17 @@ class SystemSetting(db.Model):
     key = db.Column(db.String(80), primary_key=True)
     value = db.Column(db.Text, nullable=False, default="")
     updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+
+
+class AdminChangeRequest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    requested_by = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    decided_by = db.Column(db.Integer, db.ForeignKey("user.id"))
+    prompt = db.Column(db.Text, nullable=False)
+    summary = db.Column(db.String(500), nullable=False, default="")
+    actions = db.Column(db.JSON, nullable=False, default=list)
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    decided_at = db.Column(db.DateTime(timezone=True))
+    def public(self):
+        return {"id":self.id,"prompt":self.prompt,"summary":self.summary,"actions":self.actions or [],"status":self.status,"created_at":self.created_at.isoformat(),"decided_at":self.decided_at.isoformat() if self.decided_at else None}
