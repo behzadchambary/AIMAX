@@ -91,9 +91,21 @@ def create_app(config_object=None):
         from flask_wtf.csrf import generate_csrf
         return {"csrf_token": generate_csrf}
 
+    def health_payload():
+        return {
+            "ok": True,
+            "service": "aimax",
+            "assistant_provider_configured": bool(
+                app.config.get("AI_API_URL")
+                and app.config.get("AI_API_KEY")
+                and app.config.get("AI_MODEL")
+            ),
+        }
+
     @app.get("/health")
+    @app.get("/api/health")
     def health():
-        return jsonify({"ok": True, "service": "aimax", "assistant_provider_configured": bool(app.config.get("AI_API_URL") and app.config.get("AI_API_KEY") and app.config.get("AI_MODEL"))})
+        return jsonify(health_payload())
 
     @app.get("/")
     def index():
