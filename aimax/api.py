@@ -763,6 +763,13 @@ def project_versions(project_id):
     rows = ProjectVersion.query.filter_by(project_id=project.id).order_by(ProjectVersion.version.desc()).limit(100).all()
     return jsonify({"ok": True, "versions": [{"version":x.version,"snapshot":x.snapshot,"created_at":x.created_at.isoformat()} for x in rows]})
 
+@api.get("/storage/usage")
+@login_required
+def storage_usage():
+    from .storage_quota import usage_snapshot
+    return jsonify({"ok":True,"storage":usage_snapshot(db.session, StoredFile)})
+
+
 @api.get("/files")
 @login_required
 def user_files():
@@ -782,14 +789,23 @@ def upload_user_file():
     if project_id and not Project.query.filter_by(id=project_id,user_id=current_user.id).first():
         return fail("پروژه متعلق به این حساب نیست.",403,"project_forbidden")
     key=f"files/{current_user.id}/{uuid.uuid4().hex}_{name}"
+    from .storage_quota import usage_snapshot
     try:
+        quota=usage_snapshot(db.session, StoredFile)
+        if quota["remaining_bytes"] <= 0:
+            return fail("ظرفیت مشترک ۵۰ گیگابایتی AIMAX تکمیل شده است.", 413, "storage_quota_exceeded")
         size,digest=upload_fileobj(uploaded.stream,key,uploaded.mimetype or "application/octet-stream")
+        quota=usage_snapshot(db.session, StoredFile)
+        if size > quota["remaining_bytes"]:
+            from .storage import delete_object
+            delete_object(key)
+            return fail("حجم فایل از فضای باقی‌مانده AIMAX بیشتر است.", 413, "storage_quota_exceeded")
         row=StoredFile(user_id=current_user.id,project_id=project_id,original_name=name,object_key=key,
             content_type=uploaded.mimetype or "application/octet-stream",size_bytes=size,
             checksum_sha256=digest,status="stored")
         db.session.add(row); log_activity("file_uploaded",{"name":name,"size_bytes":size})
         db.session.commit()
-        return jsonify({"ok":True,"file":row.public()}),201
+        return jsonify({"ok":True,"file":row.public(),"storage":usage_snapshot(db.session, StoredFile)}),201
     except Exception:
         db.session.rollback()
         current_app.logger.exception("AIMAX file upload failed")
@@ -818,12 +834,16 @@ def admin_storage_overview():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
     _audit_data_access("admin",current_user.id,None,"storage","overview")
     db.session.commit()
+    from .storage_quota import usage_snapshot
+    storage=usage_snapshot(db.session, StoredFile)
+    backend=__import__("aimax.storage",fromlist=["configured"]).configured()
     return jsonify({"ok":True,"users":User.query.count(),"projects":Project.query.count(),
         "project_versions":ProjectVersion.query.count(),"conversations":ChatConversation.query.count(),
         "messages":ChatMessage.query.count(),"file_records":StoredFile.query.count(),
-        "assistant_grants":AssistantAccessGrant.query.count(),"storage_backend_configured":__import__("aimax.storage",fromlist=["configured"]).configured(),
-        "backup_backend_configured":__import__("aimax.storage",fromlist=["configured"]).configured(),
-        "limitations":["فایل‌های باینری هنوز به Object Storage متصل نیستند.","پشتیبان‌گیری خودکار و بازیابی کامل هنوز پیکربندی نشده‌اند."]})
+        "assistant_grants":AssistantAccessGrant.query.count(),"storage_backend_configured":backend,
+        "backup_backend_configured":__import__("aimax.storage",fromlist=["backup_configured"]).backup_configured(),
+        "storage":storage,
+        "limitations":([] if backend else ["فضای Object Storage واقعی هنوز متصل نشده است؛ سهمیه ۵۰ گیگابایتی فقط در نرم‌افزار تعریف شده است."])})
 
 @api.get("/admin/data/users/<int:user_id>")
 @login_required
