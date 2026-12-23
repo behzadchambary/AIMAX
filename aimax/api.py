@@ -1,10 +1,13 @@
 import os
 import json
+import hashlib
+import secrets
+from datetime import timedelta
 from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 
@@ -87,7 +90,9 @@ def create_project():
     if tool_id not in TOOL_BY_ID: return fail("ابزار انتخاب‌شده معتبر نیست.")
     title=str(data.get("title","پروژه جدید")).strip()[:180] or "پروژه جدید"
     p=Project(user_id=current_user.id,tool_id=tool_id,title=title,description=str(data.get("description",""))[:12000],settings=data.get("settings") if isinstance(data.get("settings"),dict) else {})
-    db.session.add(p); log_activity("project_created",{"tool_id":tool_id}); db.session.commit()
+    db.session.add(p); db.session.flush()
+    db.session.add(ProjectVersion(project_id=p.id,user_id=current_user.id,version=1,snapshot={"title":p.title,"description":p.description,"settings":p.settings,"status":p.status}))
+    log_activity("project_created",{"tool_id":tool_id}); db.session.commit()
     return jsonify({"ok":True,"project":p.public()}),201
 
 @api.patch("/projects/<int:project_id>")
@@ -98,7 +103,9 @@ def update_project(project_id):
     if "title" in data: p.title=str(data["title"])[:180]
     if "description" in data: p.description=str(data["description"])[:12000]
     if isinstance(data.get("settings"),dict): p.settings=data["settings"]
-    p.version += 1; log_activity("project_updated",{"project_id":p.id}); db.session.commit()
+    p.version += 1
+    db.session.add(ProjectVersion(project_id=p.id,user_id=current_user.id,version=p.version,snapshot={"title":p.title,"description":p.description,"settings":p.settings,"status":p.status}))
+    log_activity("project_updated",{"project_id":p.id,"version":p.version}); db.session.commit()
     return jsonify({"ok":True,"project":p.public()})
 
 @api.delete("/projects/<int:project_id>")
