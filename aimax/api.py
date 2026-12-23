@@ -3,7 +3,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 
@@ -191,3 +191,80 @@ def admin_users():
 def notifications():
     rows=Notification.query.filter_by(user_id=current_user.id).order_by(Notification.created_at.desc()).limit(100).all()
     return jsonify({"ok":True,"notifications":[{"id":n.id,"title":n.title,"body":n.body,"read":bool(n.read_at)} for n in rows]})
+
+@api.get("/credits")
+@login_required
+def credit_center():
+    rows=LedgerEntry.query.filter_by(user_id=current_user.id).order_by(LedgerEntry.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"balance":current_user.credits,"ledger":[{"kind":x.kind,"amount":x.amount,"currency":x.currency,"status":x.status,"created_at":x.created_at.isoformat()} for x in rows]})
+
+@api.get("/transactions")
+@login_required
+def transactions():
+    rows=LedgerEntry.query.filter_by(user_id=current_user.id).order_by(LedgerEntry.created_at.desc()).limit(100).all()
+    orders=Order.query.filter_by(buyer_id=current_user.id).order_by(Order.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"ledger":[{"kind":x.kind,"amount":x.amount,"currency":x.currency,"status":x.status,"created_at":x.created_at.isoformat()} for x in rows],"orders":[{"id":x.id,"amount_irr":x.amount_irr,"status":x.status,"created_at":x.created_at.isoformat()} for x in orders]})
+
+@api.get("/activity")
+@login_required
+def activity():
+    rows=Activity.query.filter_by(user_id=current_user.id).order_by(Activity.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"activity":[{"action":x.action,"detail":x.detail,"created_at":x.created_at.isoformat()} for x in rows]})
+
+@api.post("/support/tickets")
+@login_required
+def create_support_ticket():
+    data=request.get_json(silent=True) or {}
+    subject=str(data.get("subject","")).strip()
+    message=str(data.get("message","")).strip()
+    priority=data.get("priority","normal")
+    if not subject or not message or len(subject)>180 or len(message)>12000 or priority not in ("low","normal","high"):
+        return fail("عنوان، متن و اولویت معتبر لازم است.")
+    ticket=SupportTicket(user_id=current_user.id,subject=subject,message=message,priority=priority)
+    db.session.add(ticket); log_activity("support_ticket_created",{"subject":subject}); db.session.commit()
+    return jsonify({"ok":True,"ticket":{"id":ticket.id,"status":ticket.status},"message":"درخواست پشتیبانی ثبت شد."}),201
+
+@api.get("/support/tickets")
+@login_required
+def my_support_tickets():
+    rows=SupportTicket.query.filter_by(user_id=current_user.id).order_by(SupportTicket.created_at.desc()).all()
+    return jsonify({"ok":True,"tickets":[{"id":x.id,"subject":x.subject,"message":x.message,"status":x.status,"admin_reply":x.admin_reply,"created_at":x.created_at.isoformat()} for x in rows]})
+
+@api.get("/support/contact")
+def support_contact():
+    setting=SystemSetting.query.filter_by(key="support_phone").first()
+    return jsonify({"ok":True,"phone":setting.value if setting and setting.value else None})
+
+@api.post("/admin/settings/support-phone")
+@login_required
+def set_support_phone():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    phone=str((request.get_json(silent=True) or {}).get("phone","")).strip()
+    if len(phone)>40: return fail("شماره تماس معتبر نیست.")
+    setting=SystemSetting.query.filter_by(key="support_phone").first()
+    if not setting:
+        setting=SystemSetting(key="support_phone",value=phone); db.session.add(setting)
+    else: setting.value=phone
+    log_activity("support_phone_updated"); db.session.commit()
+    return jsonify({"ok":True,"phone":phone})
+
+@api.get("/admin/support/tickets")
+@login_required
+def admin_support_tickets():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    rows=SupportTicket.query.order_by(SupportTicket.created_at.desc()).limit(200).all()
+    return jsonify({"ok":True,"tickets":[{"id":x.id,"user_id":x.user_id,"subject":x.subject,"message":x.message,"priority":x.priority,"status":x.status,"admin_reply":x.admin_reply} for x in rows]})
+
+@api.patch("/admin/support/tickets/<int:ticket_id>")
+@login_required
+def update_support_ticket(ticket_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    ticket=SupportTicket.query.get_or_404(ticket_id)
+    data=request.get_json(silent=True) or {}
+    status=data.get("status",ticket.status)
+    if status not in ("open","in_progress","resolved","closed"): return fail("وضعیت معتبر نیست.")
+    ticket.status=status
+    if "admin_reply" in data: ticket.admin_reply=str(data["admin_reply"])[:12000]
+    db.session.add(Notification(user_id=ticket.user_id,title="به‌روزرسانی درخواست پشتیبانی",body=f"وضعیت درخواست «{ticket.subject}»: {status}"))
+    log_activity("support_ticket_updated",{"ticket_id":ticket.id,"status":status}); db.session.commit()
+    return jsonify({"ok":True,"ticket_id":ticket.id,"status":ticket.status})
