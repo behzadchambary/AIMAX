@@ -12,6 +12,14 @@ class StorageNotConfigured(RuntimeError):
 def configured():
     return all(os.getenv(k) for k in ("AIMAX_S3_BUCKET","AIMAX_S3_ACCESS_KEY_ID","AIMAX_S3_SECRET_ACCESS_KEY"))
 
+def backup_configured():
+    return configured() and bool(os.getenv("AIMAX_BACKUP_S3_BUCKET")) and os.getenv("AIMAX_BACKUP_S3_BUCKET") != os.getenv("AIMAX_S3_BUCKET")
+
+def backup_bucket():
+    if not backup_configured():
+        raise StorageNotConfigured("برای پشتیبان مستقل، یک bucket جداگانه با AIMAX_BACKUP_S3_BUCKET تنظیم کنید.")
+    return os.environ["AIMAX_BACKUP_S3_BUCKET"]
+
 def client():
     if not configured():
         raise StorageNotConfigured("فضای ذخیره‌سازی امن هنوز پیکربندی نشده است.")
@@ -38,7 +46,9 @@ def upload_fileobj(fileobj, key, content_type):
         digest.update(part); size+=len(part); chunks.append(part)
     from io import BytesIO
     body=BytesIO(b"".join(chunks))
-    s3.upload_fileobj(body,bucket(),key,ExtraArgs={"ContentType":content_type or "application/octet-stream","ServerSideEncryption":"AES256"})
+    extra={"ContentType":content_type or "application/octet-stream"}
+    if os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"): extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
+    s3.upload_fileobj(body,bucket(),key,ExtraArgs=extra)
     return size,digest.hexdigest()
 
 def presigned_download(key, filename, expires=300):
@@ -54,12 +64,17 @@ def list_objects(prefix):
         for item in page.get("Contents",[]):
             yield item["Key"],item.get("Size",0)
 
-def copy_object(source_key,destination_key):
-    client().copy_object(Bucket=bucket(),Key=destination_key,CopySource={"Bucket":bucket(),"Key":source_key},ServerSideEncryption="AES256")
+def copy_object(source_key,destination_key,source_bucket_name=None,destination_bucket_name=None):
+    source_bucket_name=source_bucket_name or bucket()
+    destination_bucket_name=destination_bucket_name or bucket()
+    client().copy_object(Bucket=destination_bucket_name,Key=destination_key,
+        CopySource={"Bucket":source_bucket_name,"Key":source_key})
 
-def get_object(key):
-    return client().get_object(Bucket=bucket(),Key=key)["Body"].read()
+def get_object(key,bucket_name=None):
+    return client().get_object(Bucket=bucket_name or bucket(),Key=key)["Body"].read()
 
-def upload_bytes(data,key,content_type):
+def upload_bytes(data,key,content_type,bucket_name=None):
     from io import BytesIO
-    client().upload_fileobj(BytesIO(data),bucket(),key,ExtraArgs={"ContentType":content_type,"ServerSideEncryption":"AES256"})
+    extra={"ContentType":content_type}
+    if os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION"): extra["ServerSideEncryption"]=os.getenv("AIMAX_S3_SERVER_SIDE_ENCRYPTION")
+    client().upload_fileobj(BytesIO(data),bucket_name or bucket(),key,ExtraArgs=extra)
