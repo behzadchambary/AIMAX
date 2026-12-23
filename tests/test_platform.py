@@ -249,3 +249,67 @@ def test_specialist_assistant_requires_manager_grant_and_scope(client, monkeypat
     revoked = client.post("/api/assistant/data",json={"assistant_id":"game_studio","resource":"profile"},
         headers={"Authorization":"Bearer "+token})
     assert revoked.status_code == 403
+
+
+def test_private_file_upload_and_download_use_object_storage(client, monkeypatch):
+    assert register(client).status_code == 201
+    import aimax.storage as storage
+    from io import BytesIO
+    saved={}
+    monkeypatch.setattr(storage,"configured",lambda:True)
+    def upload(fileobj,key,content_type):
+        data=fileobj.read()
+        saved[key]=data
+        import hashlib
+        return len(data),hashlib.sha256(data).hexdigest()
+    monkeypatch.setattr(storage,"upload_fileobj",upload)
+    monkeypatch.setattr(storage,"presigned_download",lambda key,name,expires: "https://storage.example/signed")
+    response=client.post("/api/files",data={"file":(BytesIO(b"important file bytes"),"notes.txt")},content_type="multipart/form-data")
+    assert response.status_code == 201
+    file_id=response.get_json()["file"]["id"]
+    assert saved
+    link=client.get(f"/api/files/{file_id}/download")
+    assert link.status_code == 200
+    assert link.get_json()["url"] == "https://storage.example/signed"
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login",json={"email":"user@example.com","password":"secure-test-password"}).status_code == 200
+    assert client.delete(f"/api/files/{file_id}").status_code == 200
+
+def test_backup_and_full_restore_round_trip_sqlite(client, app, monkeypatch):
+    assert register(client).status_code == 201
+    import aimax.storage as storage
+    import aimax.backup as backup
+    objects={}
+    monkeypatch.setattr(storage,"configured",lambda:True)
+    monkeypatch.setattr(backup,"configured",lambda:True)
+    monkeypatch.setattr(backup,"list_objects",lambda prefix: iter([]))
+    monkeypatch.setattr(backup,"copy_object",lambda source,destination: None)
+    monkeypatch.setattr(backup,"upload_bytes",lambda data,key,content_type: objects.__setitem__(key,data))
+    monkeypatch.setattr(backup,"get_object",lambda key: objects[key])
+    with app.app_context():
+        first=backup.create_backup(trigger="test")
+        original_id=User.query.filter_by(email="user@example.com").first().id
+        later=User(email="later@example.com",display_name="Later")
+        later.set_password("secure-test-password")
+        db.session.add(later)
+        db.session.commit()
+        result=backup.restore_backup(first.backup_id)
+        assert result["rows"] > 0
+        assert User.query.filter_by(email="user@example.com").first().id == original_id
+        assert User.query.filter_by(email="later@example.com").first() is None
+
+def test_scheduled_backup_requires_secret_and_uses_object_storage(client, monkeypatch):
+    assert register(client).status_code == 201
+    monkeypatch.setenv("AIMAX_BACKUP_TOKEN","scheduled-secret-token")
+    denied=client.post("/api/internal/backups/run",json={"trigger":"scheduled"})
+    assert denied.status_code == 401
+    import aimax.storage as storage
+    import aimax.backup as backup
+    monkeypatch.setattr(storage,"configured",lambda:True)
+    monkeypatch.setattr(backup,"configured",lambda:True)
+    monkeypatch.setattr(backup,"list_objects",lambda prefix: iter([]))
+    monkeypatch.setattr(backup,"upload_bytes",lambda data,key,content_type: None)
+    allowed=client.post("/api/internal/backups/run",json={"trigger":"scheduled"},
+        headers={"Authorization":"Bearer scheduled-secret-token"})
+    assert allowed.status_code == 200
+    assert allowed.get_json()["ok"] is True
