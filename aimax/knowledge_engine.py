@@ -27,7 +27,7 @@ def embed_texts(texts):
     return [v.astype(float).tolist() for v in vectors]
 
 def embedding_status():
-    enabled = os.getenv("AIMAX_VECTOR_SEARCH_ENABLED","true").lower() in {"1","true","yes"}
+    enabled = os.getenv("AIMAX_VECTOR_SEARCH_ENABLED","false").lower() in {"1","true","yes"}
     return {"model":MODEL_NAME,"dimensions":VECTOR_DIM,"configured":enabled,
             "loaded":_model.cache_info().currsize > 0,
             "device":os.getenv("AIMAX_EMBEDDING_DEVICE","cpu")}
