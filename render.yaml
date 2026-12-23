@@ -16,6 +16,14 @@ services:
         fromDatabase:
           name: aimax-db
           property: connectionString
+      - key: AIMAX_OWNER_EMAIL
+        sync: false
+      - key: AIMAX_AI_BASE_URL
+        sync: false
+      - key: AIMAX_AI_API_KEY
+        sync: false
+      - key: AIMAX_AI_MODEL
+        sync: false
       - key: ZIBAL_MERCHANT
         sync: false
       - key: AIMAX_PRO_PRICE_TOMAN
