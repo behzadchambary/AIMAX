@@ -166,3 +166,51 @@ class AppChangeLog(db.Model):
     before_value = db.Column(db.Text)
     after_value = db.Column(db.Text)
     created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+
+
+class ProjectVersion(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    version = db.Column(db.Integer, nullable=False)
+    snapshot = db.Column(db.JSON, nullable=False, default=dict)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    __table_args__ = (db.UniqueConstraint("project_id", "version", name="uq_project_version"),)
+
+class StoredFile(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", ondelete="SET NULL"), index=True)
+    original_name = db.Column(db.String(255), nullable=False)
+    object_key = db.Column(db.String(500), unique=True, nullable=False)
+    content_type = db.Column(db.String(120), nullable=False, default="application/octet-stream")
+    size_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    checksum_sha256 = db.Column(db.String(64))
+    status = db.Column(db.String(20), nullable=False, default="metadata_only")
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    deleted_at = db.Column(db.DateTime(timezone=True))
+    def public(self):
+        return {"id":self.id,"project_id":self.project_id,"name":self.original_name,"content_type":self.content_type,"size_bytes":self.size_bytes,"status":self.status,"created_at":self.created_at.isoformat()}
+
+class AssistantAccessGrant(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    assistant_id = db.Column(db.String(100), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), index=True)
+    scopes = db.Column(db.JSON, nullable=False, default=list)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    created_by = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True))
+    revoked_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"assistant_id":self.assistant_id,"user_id":self.user_id,"scopes":self.scopes or [],"expires_at":self.expires_at.isoformat() if self.expires_at else None,"revoked":bool(self.revoked_at),"created_at":self.created_at.isoformat()}
+
+class DataAccessAudit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    actor_type = db.Column(db.String(20), nullable=False)
+    actor_id = db.Column(db.String(120), nullable=False)
+    subject_user_id = db.Column(db.Integer, db.ForeignKey("user.id"), index=True)
+    resource = db.Column(db.String(40), nullable=False)
+    action = db.Column(db.String(40), nullable=False)
+    detail = db.Column(db.JSON, nullable=False, default=dict)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
