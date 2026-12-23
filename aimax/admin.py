@@ -49,7 +49,7 @@ def admin_login():
     data = _json()
     email = str(data.get("email","")).strip().lower()
     password = data.get("password","")
-    expected_email = os.getenv("AIMAX_ADMIN_EMAIL","").strip().lower()
+    expected_email = (os.getenv("AIMAX_ADMIN_EMAIL","") or os.getenv("AIMAX_ADMIN_USERNAME","")).strip().lower()
     expected_password = os.getenv("AIMAX_ADMIN_PASSWORD","")
     if not expected_email or not expected_password:
         return jsonify(ok=False,error="Admin credentials are not configured on the server."),503
