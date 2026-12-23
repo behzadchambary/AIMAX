@@ -1,4 +1,5 @@
-from flask import Blueprint, request, jsonify, current_app
+import os
+from flask import Blueprint, request, jsonify
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
@@ -15,10 +16,6 @@ def log_activity(action, detail=None):
     if current_user.is_authenticated:
         db.session.add(Activity(user_id=current_user.id, action=action, detail=detail or {}))
 
-@api.get("/health")
-def health():
-    return jsonify({"ok":True,"service":"AIMAX","database":"configured","provider_configured":bool(current_app.config.get("AI_PROVIDER_CONFIGURED")),"tools":len(TOOLS)})
-
 @api.get("/tools")
 def tools():
     return jsonify({"ok":True,"tools":TOOLS})
@@ -33,7 +30,8 @@ def register():
         return fail("ایمیل معتبر و گذرواژه حداقل ۱۰ کاراکتری لازم است.")
     if User.query.filter_by(email=email).first():
         return fail("این ایمیل قبلاً ثبت شده است.",409,"email_exists")
-    user=User(email=email,display_name=name[:80]); user.set_password(password)\n    if email == __import__("os").getenv("AIMAX_OWNER_EMAIL","").strip().lower(): user.role="owner"
+    user=User(email=email,display_name=name[:80]); user.set_password(password)
+    if email == os.getenv("AIMAX_OWNER_EMAIL","").strip().lower(): user.role="owner"
     db.session.add(user); db.session.flush()
     db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
     log_activity("account_registered",{"email":email})
@@ -118,7 +116,9 @@ def assistant_run():
         for item in history[-12:]:
             if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
                 messages.append({"role":item["role"],"content":item["content"][:6000]})
-    messages.append({"role":"user","content":"Project styles: "+str(styles)[:2000]+"\nSettings: "+str(settings)[:4000]+"\nRequest: "+prompt})
+    messages.append({"role":"user","content":"Project styles: "+str(styles)[:2000]+"
+Settings: "+str(settings)[:4000]+"
+Request: "+prompt})
     try:
         answer,model=chat_completion(messages)
     except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
