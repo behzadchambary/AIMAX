@@ -43,6 +43,9 @@ def create_app(test_config=None):
     def unauthorized():
         return jsonify({"ok":False,"error":"authentication_required","message":"برای ادامه وارد حساب کاربری شوید."}), 401
     app.register_blueprint(api)
+    # The scheduled backup runner authenticates with a dedicated bearer secret.
+    if "api.internal_backup_run" in app.view_functions:
+        csrf.exempt(app.view_functions["api.internal_backup_run"])
     @app.get("/")
     def index(): return render_template("index.html")
     @app.get("/api/health")
