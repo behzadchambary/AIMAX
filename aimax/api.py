@@ -163,16 +163,6 @@ def relevant_knowledge(question, limit=6):
     return search_knowledge(question, limit=limit)
 
 
-@api.get("/knowledge/search")
-@login_required
-def knowledge_search():
-    question=str(request.args.get("q","")).strip()
-    if not question: return fail("عبارت جست‌وجو را وارد کنید.")
-    if len(question)>2000: return fail("عبارت جست‌وجو بیش از حد طولانی است.")
-    results=search_knowledge(question,limit=8)
-    return jsonify({"ok":True,"results":results,"count":len(results),"engine":"aimax-hybrid-v1"})
-
-
 @api.get("/knowledge/status")
 @login_required
 def knowledge_status():
