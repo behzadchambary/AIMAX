@@ -28,6 +28,13 @@ def log_activity(action, detail=None):
 def tools():
     return jsonify({"ok":True,"tools":TOOLS})
 
+@api.get("/engines/status")
+@login_required
+def engines_status():
+    from .engine_registry import engine_status
+    return jsonify({"ok":True,"engines":engine_status(current_app.config, db.engine.dialect.name)})
+
+
 @api.post("/auth/register")
 def register():
     data=request.get_json(silent=True) or {}
