@@ -73,14 +73,14 @@ def admin_logout():
 def overview():
     if not _authorized(): return _deny()
     counts = {}
-    for key in ("tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases"):
+    for key in ("command_center","assistant_manager","app_settings","tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases"):
         counts[key] = bool(_get(key))
     return jsonify(ok=True, sections=counts, recent=[{"action":x.action,"actor":x.actor,"at":x.created_at.isoformat()} for x in AdminAudit.query.order_by(AdminAudit.created_at.desc()).limit(12)])
 @admin_bp.get("/api/admin/settings/<key>")
 def get_setting(key):
     if not _authorized(): return _deny()
-    if key not in {"tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases","notifications","roles","credits","infrastructure","command","manager","general_settings"}: return jsonify(ok=False,error="Unknown settings section."),404
-    defaults = {"tools":[],"plans":[],"news_feed":{"enabled":False,"title":"AIMAX News","url":"","channel_name":""},"appearance":{"layout":"grid","columns":3},"usage_limits":{"daily_messages":20,"daily_tool_runs":10},"ai_providers":[],"payments":{"provider":"none","enabled":False},"marketplace":{"platform_percent":10,"seller_percent":90,"approval_required":True},"support":{"enabled":False,"contact":""},"security":{"session_hours":8,"require_approval":True},"releases":[],"notifications":[],"roles":["owner","admin","support","moderator","finance"],"credits":{"enabled":True,"default_balance":0},"infrastructure":{},"command":{},"manager":{},"general_settings":{}}
+    if key not in {"command_center","assistant_manager","app_settings","tools","plans","news_feed","appearance","usage_limits","ai_providers","payments","marketplace","support","security","releases","notifications","roles","credits","infrastructure","command","manager","general_settings"}: return jsonify(ok=False,error="Unknown settings section."),404
+    defaults = {"command_center":{"overview":True},"assistant_manager":{"enabled":True,"assistants":[]},"app_settings":{"language_default":"en","theme":"black-purple-blue"},"tools":[],"plans":[],"news_feed":{"enabled":False,"title":"AIMAX News","url":"","channel_name":""},"appearance":{"layout":"grid","columns":3},"usage_limits":{"daily_messages":20,"daily_tool_runs":10},"ai_providers":[],"payments":{"provider":"none","enabled":False},"marketplace":{"platform_percent":10,"seller_percent":90,"approval_required":True},"support":{"enabled":False,"contact":""},"security":{"session_hours":8,"require_approval":True},"releases":[],"notifications":[],"roles":["owner","admin","support","moderator","finance"],"credits":{"enabled":True,"default_balance":0},"infrastructure":{},"command":{},"manager":{},"general_settings":{}}
     return jsonify(ok=True,value=_get(key,defaults.get(key,{})))
 @admin_bp.post("/api/admin/settings/<key>")
 @csrf.exempt
@@ -91,7 +91,7 @@ def save_setting(key):
     value=_json().get("value")
     if value is None: return jsonify(ok=False,error="A value is required."),400
     if key in {"tools","plans","ai_providers","releases","notifications","roles"} and not isinstance(value,list): return jsonify(ok=False,error="This section requires a list."),400
-    if key in {"news_feed","appearance","usage_limits","payments","marketplace","support","security","credits","infrastructure"} and not isinstance(value,dict): return jsonify(ok=False,error="This section requires an object."),400
+    if key in {"command_center","assistant_manager","app_settings","news_feed","appearance","usage_limits","payments","marketplace","support","security","credits","infrastructure"} and not isinstance(value,dict): return jsonify(ok=False,error="This section requires an object."),400
     if key=="news_feed":
         url=str(value.get("url","")).strip()
         if value.get("enabled"):
