@@ -53,9 +53,4 @@ def create_app(test_config=None):
         return jsonify({"ok":False,"error":"internal_server_error"}),500
     with app.app_context():
         db.create_all()
-        owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
-        if owner_email:
-            owner=User.query.filter_by(email=owner_email).first()
-            if owner and owner.role!="owner":
-                owner.role="owner"; db.session.commit()
     return app
