@@ -76,3 +76,29 @@ def test_provider_missing_is_reported_not_fabricated(client):
     })
     assert response.status_code == 503
     assert response.get_json()["error"] == "provider_not_configured"
+
+
+def test_owner_bootstrap_requires_render_email_and_secret(client, monkeypatch):
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "chief@example.com")
+    monkeypatch.delenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD", raising=False)
+    blocked = client.post("/api/auth/register", json={
+        "email": "chief@example.com", "password": "secure-test-password", "name": "Owner"
+    })
+    assert blocked.status_code == 403
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD", "owner-bootstrap-secret")
+    created = client.post("/api/auth/register", json={
+        "email": "chief@example.com", "password": "owner-bootstrap-secret", "name": "Owner"
+    })
+    assert created.status_code == 201
+    assert created.get_json()["user"]["role"] == "owner"
+    assert client.get("/api/admin/overview").status_code == 200
+
+
+def test_owner_role_does_not_authorize_wrong_render_email(client, monkeypatch):
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "chief@example.com")
+    monkeypatch.setenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD", "owner-bootstrap-secret")
+    client.post("/api/auth/register", json={
+        "email": "chief@example.com", "password": "owner-bootstrap-secret", "name": "Owner"
+    })
+    monkeypatch.setenv("AIMAX_OWNER_EMAIL", "different@example.com")
+    assert client.get("/api/admin/overview").status_code == 403
