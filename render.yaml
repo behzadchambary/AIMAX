@@ -26,6 +26,14 @@ services:
         sync: false
       - key: AIMAX_AI_MODEL
         sync: false
+      - key: AIMAX_VECTOR_SEARCH_ENABLED
+        value: "false"
+      - key: AIMAX_EMBEDDING_MODEL
+        value: BAAI/bge-m3
+      - key: AIMAX_EMBEDDING_DEVICE
+        value: cpu
+      - key: AIMAX_KNOWLEDGE_CRON_TOKEN
+        sync: false
       - key: ZIBAL_MERCHANT
         sync: false
       - key: AIMAX_PRO_PRICE_TOMAN
