@@ -108,3 +108,22 @@ The current Render workspace audit found no Render Postgres instance and no `DAT
 ### Restore safety
 
 Full restore is owner/admin-only and requires the exact confirmation string `RESTORE AIMAX <backup_id>`. Restore replaces application table contents with the selected backup and may invalidate sessions or remove accounts created after that backup. Test restore against a staging database before using it on production.
+
+
+## Knowledge Engine: BGE-M3, pgvector and scheduled ingestion
+
+The knowledge backend now includes:
+- 1024-dimensional BGE-M3 dense embeddings through Sentence Transformers.
+- PostgreSQL pgvector storage and cosine-distance retrieval for published chunks.
+- A lexical fallback when vector search is disabled, unavailable, or no vector rows exist.
+- Admin APIs to register HTTPS RSS/sitemap sources, refresh them, review drafts, and publish/reject individual chunks.
+- A six-hour GitHub Actions refresh workflow at `.github/workflows/knowledge-refresh.yml`. Configure repository Actions secrets `AIMAX_BASE_URL` (for example, the AIMAX service URL) and `AIMAX_KNOWLEDGE_CRON_TOKEN`; set the same token as a Render web-service environment variable.
+- Source ingestion requires an explicit license/permission confirmation, checks robots.txt, restricts discovered pages to the registered host, uses conditional HTTP headers, and stores new content as drafts. Admin approval is required before retrieval.
+
+### BGE-M3 activation and resource note
+
+Set `AIMAX_VECTOR_SEARCH_ENABLED=true` only after PostgreSQL has the pgvector extension and the service has enough RAM/disk for the BGE-M3 model download and CPU inference. BGE-M3 is a 1024-dimensional multilingual model; its model card documents more than 100 languages and an 8192-token sequence length. On a small/free web instance, loading this model locally can exceed memory limits. Until enabled, AIMAX safely uses lexical retrieval and does not claim semantic search is active.
+
+The application startup creates the pgvector extension on PostgreSQL before creating the vector column. Existing production databases still require a controlled schema migration/deployment and backup before rollout. This branch's initial schema uses `create_all`; for established production databases, run a reviewed migration before activating vector queries.
+
+Sources are never bulk-imported from Google results. Only sources for which the administrator has recorded a valid license or explicit permission should be registered. Automatic refresh does not auto-publish content.
