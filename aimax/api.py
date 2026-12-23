@@ -1,0 +1,195 @@
+from flask import Blueprint, request, jsonify, current_app
+from flask_login import login_user, logout_user, current_user, login_required
+from sqlalchemy import func
+from .extensions import db
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification
+from .catalog import TOOLS, TOOL_BY_ID
+from .providers import chat_completion, ProviderNotConfigured, ProviderError
+
+api = Blueprint("api", __name__, url_prefix="/api")
+
+def fail(message, status=400, code="invalid_request"):
+    return jsonify({"ok":False,"error":code,"message":message}), status
+
+def log_activity(action, detail=None):
+    if current_user.is_authenticated:
+        db.session.add(Activity(user_id=current_user.id, action=action, detail=detail or {}))
+
+@api.get("/health")
+def health():
+    return jsonify({"ok":True,"service":"AIMAX","database":"configured","provider_configured":bool(current_app.config.get("AI_PROVIDER_CONFIGURED")),"tools":len(TOOLS)})
+
+@api.get("/tools")
+def tools():
+    return jsonify({"ok":True,"tools":TOOLS})
+
+@api.post("/auth/register")
+def register():
+    data=request.get_json(silent=True) or {}
+    email=str(data.get("email","")).strip().lower()
+    password=str(data.get("password",""))
+    name=str(data.get("name","")).strip() or email.split("@")[0]
+    if "@" not in email or len(password)<10:
+        return fail("ایمیل معتبر و گذرواژه حداقل ۱۰ کاراکتری لازم است.")
+    if User.query.filter_by(email=email).first():
+        return fail("این ایمیل قبلاً ثبت شده است.",409,"email_exists")
+    user=User(email=email,display_name=name[:80]); user.set_password(password)
+    db.session.add(user); db.session.flush()
+    db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
+    log_activity("account_registered",{"email":email})
+    db.session.commit(); login_user(user)
+    return jsonify({"ok":True,"user":user.public()}),201
+
+@api.post("/auth/login")
+def login():
+    data=request.get_json(silent=True) or {}
+    user=User.query.filter_by(email=str(data.get("email","")).strip().lower()).first()
+    if not user or not user.check_password(str(data.get("password",""))):
+        return fail("ایمیل یا گذرواژه نادرست است.",401,"invalid_credentials")
+    login_user(user); log_activity("login"); db.session.commit()
+    return jsonify({"ok":True,"user":user.public()})
+
+@api.post("/auth/logout")
+@login_required
+def logout():
+    log_activity("logout"); db.session.commit(); logout_user()
+    return jsonify({"ok":True})
+
+@api.get("/auth/me")
+def me():
+    return jsonify({"ok":True,"user":current_user.public() if current_user.is_authenticated else None})
+
+@api.get("/projects")
+@login_required
+def projects():
+    rows=Project.query.filter_by(user_id=current_user.id).order_by(Project.updated_at.desc()).all()
+    return jsonify({"ok":True,"projects":[p.public() for p in rows]})
+
+@api.post("/projects")
+@login_required
+def create_project():
+    data=request.get_json(silent=True) or {}
+    tool_id=data.get("tool_id")
+    if tool_id not in TOOL_BY_ID: return fail("ابزار انتخاب‌شده معتبر نیست.")
+    title=str(data.get("title","پروژه جدید")).strip()[:180] or "پروژه جدید"
+    p=Project(user_id=current_user.id,tool_id=tool_id,title=title,description=str(data.get("description",""))[:12000],settings=data.get("settings") if isinstance(data.get("settings"),dict) else {})
+    db.session.add(p); log_activity("project_created",{"tool_id":tool_id}); db.session.commit()
+    return jsonify({"ok":True,"project":p.public()}),201
+
+@api.patch("/projects/<int:project_id>")
+@login_required
+def update_project(project_id):
+    p=Project.query.filter_by(id=project_id,user_id=current_user.id).first_or_404()
+    data=request.get_json(silent=True) or {}
+    if "title" in data: p.title=str(data["title"])[:180]
+    if "description" in data: p.description=str(data["description"])[:12000]
+    if isinstance(data.get("settings"),dict): p.settings=data["settings"]
+    p.version += 1; log_activity("project_updated",{"project_id":p.id}); db.session.commit()
+    return jsonify({"ok":True,"project":p.public()})
+
+@api.delete("/projects/<int:project_id>")
+@login_required
+def delete_project(project_id):
+    p=Project.query.filter_by(id=project_id,user_id=current_user.id).first_or_404()
+    db.session.delete(p); log_activity("project_deleted",{"project_id":project_id}); db.session.commit()
+    return jsonify({"ok":True})
+
+@api.post("/assistant/run")
+@login_required
+def assistant_run():
+    data=request.get_json(silent=True) or {}
+    tool=TOOL_BY_ID.get(data.get("tool_id"))
+    prompt=str(data.get("prompt","")).strip()
+    if not tool: return fail("ابزار معتبر نیست.")
+    if not prompt: return fail("درخواست خود را بنویسید.")
+    if len(prompt)>12000: return fail("درخواست بیش از حد طولانی است.")
+    styles=data.get("styles",[])
+    settings=data.get("settings",{}) if isinstance(data.get("settings"),dict) else {}
+    language=data.get("language",current_user.language)
+    system=("You are the dedicated AIMAX specialist agent for "+tool["name"]+". "+tool["description"]+". "
+            "Capabilities: "+", ".join(tool["capabilities"])+". "
+            "Understand the user's intent, ask only essential clarifying questions, propose practical settings, "
+            "create a detailed actionable deliverable when possible, and state clearly when a real external generation "
+            "or file tool is not connected. Never claim to have generated, deployed, paid, uploaded, or tested anything "
+            "unless the connected service actually did it. Do not invent tool capabilities. Respond in language code "+str(language)+".")
+    messages=[{"role":"system","content":system}]
+    history=data.get("history",[])
+    if isinstance(history,list):
+        for item in history[-12:]:
+            if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
+                messages.append({"role":item["role"],"content":item["content"][:6000]})
+    messages.append({"role":"user","content":"Project styles: "+str(styles)[:2000]+"\nSettings: "+str(settings)[:4000]+"\nRequest: "+prompt})
+    try:
+        answer,model=chat_completion(messages)
+    except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
+    except ProviderError as exc: return fail(str(exc),502,"provider_error")
+    log_activity("assistant_run",{"tool_id":tool["id"],"model":model})
+    db.session.commit()
+    return jsonify({"ok":True,"reply":answer,"model":model,"tool_id":tool["id"]})
+
+@api.get("/market/products")
+def market_products():
+    rows=Product.query.filter_by(status="approved",route="internal").order_by(Product.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"products":[p.public() for p in rows]})
+
+@api.post("/market/products")
+@login_required
+def submit_product():
+    data=request.get_json(silent=True) or {}
+    title=str(data.get("title","")).strip(); description=str(data.get("description","")).strip()
+    try: price=int(data.get("price_irr",0))
+    except (ValueError,TypeError): price=0
+    route=data.get("route","internal")
+    if not title or not description or price<0 or route not in ("internal","stores","direct"):
+        return fail("عنوان، توضیحات، قیمت معتبر و مسیر فروش لازم است.")
+    p=Product(seller_id=current_user.id,title=title[:180],description=description[:10000],category=str(data.get("category","digital"))[:50],price_irr=price,route=route,delivery_url=str(data.get("delivery_url",""))[:1000] or None,status="pending")
+    db.session.add(p); log_activity("product_submitted",{"title":title,"route":route}); db.session.commit()
+    return jsonify({"ok":True,"product":p.public(),"message":"محصول برای بررسی مدیر ثبت شد و تا زمان تأیید در بازارچه عمومی نمایش داده نمی‌شود."}),201
+
+@api.post("/market/orders")
+@login_required
+def create_order():
+    data=request.get_json(silent=True) or {}
+    product=Product.query.filter_by(id=data.get("product_id"),status="approved",route="internal").first()
+    if not product: return fail("محصول در دسترس نیست.",404)
+    order=Order(buyer_id=current_user.id,product_id=product.id,amount_irr=product.price_irr,status="awaiting_payment")
+    db.session.add(order); db.session.commit()
+    return jsonify({"ok":True,"order":{"id":order.id,"amount_irr":order.amount_irr,"status":order.status},"message":"درگاه پرداخت هنوز متصل نشده است؛ هیچ مبلغی دریافت نشده است."}),201
+
+def admin_required():
+    return current_user.is_authenticated and current_user.role in ("owner","admin")
+
+@api.get("/admin/overview")
+@login_required
+def admin_overview():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    return jsonify({"ok":True,"users":User.query.count(),"projects":Project.query.count(),"pending_products":Product.query.filter_by(status="pending").count(),"orders":Order.query.count(),"tools":len(TOOLS),"provider_configured":bool(current_app.config.get("AI_PROVIDER_CONFIGURED"))})
+
+@api.get("/admin/products/pending")
+@login_required
+def pending_products():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    return jsonify({"ok":True,"products":[p.public() for p in Product.query.filter_by(status="pending").all()]})
+
+@api.post("/admin/products/<int:product_id>/review")
+@login_required
+def review_product(product_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    p=Product.query.get_or_404(product_id); decision=(request.get_json(silent=True) or {}).get("decision")
+    if decision not in ("approve","reject"): return fail("تصمیم معتبر نیست.")
+    p.status="approved" if decision=="approve" else "rejected"
+    db.session.add(Notification(user_id=p.seller_id,title="وضعیت بررسی محصول",body=f"محصول «{p.title}»: {p.status}"))
+    log_activity("product_reviewed",{"product_id":p.id,"decision":decision}); db.session.commit()
+    return jsonify({"ok":True,"product":p.public()})
+
+@api.get("/admin/users")
+@login_required
+def admin_users():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    return jsonify({"ok":True,"users":[u.public() for u in User.query.order_by(User.id.desc()).limit(200).all()]})
+
+@api.get("/notifications")
+@login_required
+def notifications():
+    rows=Notification.query.filter_by(user_id=current_user.id).order_by(Notification.created_at.desc()).limit(100).all()
+    return jsonify({"ok":True,"notifications":[{"id":n.id,"title":n.title,"body":n.body,"read":bool(n.read_at)} for n in rows]})
