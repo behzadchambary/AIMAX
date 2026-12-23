@@ -1,70 +1,54 @@
-"""AIMAX Flask application package.
-
-This bootstrap makes the current frontend deployable while backend modules
-and real AI-provider integrations are added incrementally.
-"""
+"""AIMAX application factory and service wiring."""
 import os
-
-from flask import Flask, jsonify, render_template
+from flask import Flask, render_template, jsonify
 from flask_wtf.csrf import CSRFProtect
-
+from .extensions import db, migrate, login_manager
+from .models import User
+from .api import api
 
 csrf = CSRFProtect()
 
+@login_manager.user_loader
+def load_user(user_id):
+    try: return db.session.get(User, int(user_id))
+    except (TypeError, ValueError): return None
 
 def create_app(test_config=None):
-    """Create and configure the AIMAX Flask application."""
-    app = Flask(
-        __name__,
-        template_folder="../templates",
-        static_folder="../static",
-        static_url_path="/static",
-    )
-
+    app=Flask(__name__,template_folder="../templates",static_folder="../static",static_url_path="/static")
+    database_url=os.getenv("DATABASE_URL","sqlite:///aimax.db")
+    if database_url.startswith("postgres://"): database_url=database_url.replace("postgres://","postgresql://",1)
     app.config.update(
-        SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-change-this-secret"),
-        DEBUG=os.getenv("FLASK_DEBUG", "").lower() in {"1", "true", "yes"},
+        SECRET_KEY=os.getenv("SECRET_KEY","dev-only-change-this-secret"),
+        SQLALCHEMY_DATABASE_URI=database_url,
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
         WTF_CSRF_TIME_LIMIT=None,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV") == "production",
+        SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production",
+        AI_PROVIDER_CONFIGURED=bool(os.getenv("AIMAX_AI_BASE_URL") and os.getenv("AIMAX_AI_API_KEY") and os.getenv("AIMAX_AI_MODEL")),
+        MAX_CONTENT_LENGTH=25*1024*1024,
     )
-
-    if test_config:
-        app.config.update(test_config)
-
-    csrf.init_app(app)
-
+    if test_config: app.config.update(test_config)
+    db.init_app(app); migrate.init_app(app,db); login_manager.init_app(app); csrf.init_app(app)
+    app.register_blueprint(api)
     @app.get("/")
-    def index():
-        return render_template("index.html")
-
+    def index(): return render_template("index.html")
     @app.get("/api/health")
     def health():
-        return jsonify({
-            "ok": True,
-            "service": "AIMAX",
-            "status": "running",
-            "ai_provider": "not_configured",
-        }), 200
-
-    @app.post("/api/chat")
-    def chat():
-        # Deliberately do not fabricate an AI response. Connect a real provider
-        # and server-side conversation handler before enabling live chat.
-        return jsonify({
-            "ok": False,
-            "error": "provider_not_configured",
-            "message": "سرویس هوش مصنوعی هنوز به ارائه‌دهنده واقعی متصل نشده است.",
-        }), 503
-
+        try: db.session.execute(db.text("SELECT 1")); database="connected"
+        except Exception: database="unavailable"
+        return jsonify({"ok":database=="connected","service":"AIMAX","database":database,"provider_configured":app.config["AI_PROVIDER_CONFIGURED"]}),200 if database=="connected" else 503
     @app.errorhandler(404)
-    def not_found(_error):
-        return jsonify({"ok": False, "error": "not_found"}), 404
-
+    def not_found(error): return jsonify({"ok":False,"error":"not_found"}),404
     @app.errorhandler(500)
-    def internal_error(_error):
+    def internal_error(error):
         app.logger.exception("Unhandled AIMAX server error")
-        return jsonify({"ok": False, "error": "internal_server_error"}), 500
-
+        return jsonify({"ok":False,"error":"internal_server_error"}),500
+    with app.app_context():
+        db.create_all()
+        owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
+        if owner_email:
+            owner=User.query.filter_by(email=owner_email).first()
+            if owner and owner.role!="owner":
+                owner.role="owner"; db.session.commit()
     return app
