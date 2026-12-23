@@ -65,3 +65,7 @@ The application creates the initial tables on startup for this early foundation.
 - Product publishing requires admin approval.
 - Payment orders remain awaiting payment until a real gateway integration exists.
 - Do not put secrets in GitHub or client-side JavaScript.
+
+
+### Secure owner setup (Render)
+Set `AIMAX_OWNER_EMAIL` to the exact owner email and set `AIMAX_OWNER_BOOTSTRAP_PASSWORD` to a strong, unique secret in the Render service Environment. Keep both values private and never commit them to GitHub. Register the owner account using that exact email and bootstrap password; the server assigns the owner role only after the server-side check. Subsequent sign-ins use the account password. Owner access is also checked against the configured Render email on every admin request. If the owner email changes, update the Render variable deliberately; the old owner identity will no longer pass the owner check.
