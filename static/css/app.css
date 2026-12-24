@@ -136,3 +136,19 @@ html[dir=rtl] .tool-card{text-align:right}
 .card-arrow{color:#70bce8}
 .tool-card:hover{border-color:#62b7e8;box-shadow:0 10px 28px #0008,0 0 14px #398bc022;transform:translateY(-2px)}
 @media(max-width:390px){.tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tool-card{padding:12px}.tool-card strong{font-size:14px}.tool-card small{font-size:10px}.tool-glyph{width:48px;height:48px}}
+
+/* AIMAX admin control panel: icon-led three-column square module cards */
+.admin-module-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-height:none;overflow:visible;position:static;padding:0;border:0;background:transparent}
+.admin-module-button{aspect-ratio:1/1;min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;text-align:center;border:1px solid #438bc0;border-radius:16px;background:linear-gradient(145deg,#191820,#111018);color:#f4f1fa;box-shadow:inset 0 0 20px #8b5cf60a;transition:.18s ease}
+.admin-module-button:hover,.admin-module-button.active{background:linear-gradient(145deg,#20202a,#171322);border-color:#69bce9;box-shadow:0 0 18px #398bc022,inset 0 0 20px #8b5cf615;color:#fff}
+.admin-module-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#282631,#191620);border:1px solid #438bc0;color:#a56bff;font-size:25px;font-weight:700;line-height:1;box-shadow:inset 0 0 15px #8b5cf61a}
+.admin-module-label{font-size:12px;line-height:1.6;color:#fff}
+.admin-workspace{grid-template-columns:minmax(0,1fr);gap:18px}
+.admin-module-content{min-width:0}
+#adminLoginForm{max-width:520px;margin-inline:auto}
+#adminLoginForm .field{background:#101018;border:1px solid #438bc0;color:#fff}
+#adminLoginForm .field:focus{border-color:#8b5cf6;box-shadow:0 0 0 3px #8b5cf622}
+#adminLoginSubmit{background:linear-gradient(100deg,#075c8b,#38216f);border:1px solid #438bc0}
+#adminLoginStatus{color:#c6c1d1;overflow-wrap:anywhere}
+@media(max-width:720px){.admin-module-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.admin-module-button{min-height:96px;padding:8px;gap:8px}.admin-module-icon{width:42px;height:42px;font-size:22px}.admin-module-label{font-size:10px}.admin-workspace{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.admin-module-nav{gap:6px}.admin-module-button{min-height:88px}.admin-module-label{font-size:9px}}
