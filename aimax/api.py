@@ -297,7 +297,7 @@ def chat():
     conversation.updated_at=now_utc()
     db.session.commit()
     language=str(data.get("language",current_user.language or "fa"))[:12]
-    messages=[{"role":"system","content":"You are AIMAX, a helpful general-purpose AI assistant. Be clear, accurate, respectful and useful. Reply in language code "+language+". Do not claim to perform external actions unless a connected tool actually did so."}]
+    tone_instruction="Use a warm, friendly, familiar conversational voice with occasional natural, light humor. Do not force jokes. For sensitive, urgent or serious topics, be empathetic, clear and respectful; avoid humor. Reply in language code "+language+". Never claim external actions succeeded unless a connected tool confirms it."; messages=[{"role":"system","content":"You are AIMAX, a helpful general-purpose AI assistant. "+tone_instruction+" Be accurate and useful."}]
     memory_context=_memory_context_for_user(current_user.id)
     if memory_context: messages.append({"role":"system","content":memory_context})
     knowledge=relevant_knowledge(message)
@@ -336,7 +336,7 @@ def assistant_run():
             "create a detailed actionable deliverable when possible, and state clearly when a real external generation "
             "or file tool is not connected. Never claim to have generated, deployed, paid, uploaded, or tested anything "
             "unless the connected service actually did it. Do not invent tool capabilities. Respond in language code "+str(language)+".")
-    messages=[{"role":"system","content":system}]
+    system += " Use a warm, friendly and naturally conversational style with occasional light situational humor; do not force jokes. For sensitive or serious topics, be empathetic and professional. Reply in language code "+str(language)+"."; messages=[{"role":"system","content":system}]
     memory_context=_memory_context_for_user(current_user.id, data.get("project_id"))
     if memory_context: messages.append({"role":"system","content":memory_context})
     specialist_knowledge=search_knowledge(prompt+" "+str(tool["name"]),limit=5)
@@ -571,6 +571,9 @@ ADMIN_SETTING_RULES = {
     "support_ai_enabled": ("bool", None),
     "generation_queue_limit": ("int", (1, 100)),
     "max_upload_mb": ("int", (1, 100)),
+    "tool_card_bg": ("text", 7),
+    "tool_icon_color": ("text", 7),
+    "tool_outline_color": ("text", 7),
 }
 
 def validate_admin_setting(key, value):
