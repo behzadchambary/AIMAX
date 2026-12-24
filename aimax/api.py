@@ -1145,3 +1145,54 @@ def update_memory_preferences():
     else: setting.value=str(enabled).lower()
     db.session.commit()
     return jsonify({"ok":True,"memory_enabled":enabled})
+
+
+@api.get("/admin/storage/network")
+@login_required
+def admin_storage_network():
+    """Admin-only aggregate view; node telemetry is reported, not verified capacity."""
+    if not admin_required():
+        return fail("دسترسی مدیر لازم است.", 403, "forbidden")
+    from datetime import timedelta
+    from .storage_quota import usage_snapshot
+    cutoff = now_utc() - timedelta(minutes=3)
+    nodes = StorageNode.query.order_by(StorageNode.created_at.asc()).all()
+    healthy = 0
+    stale = 0
+    reported_capacity = 0
+    reported_used = 0
+    public_nodes = []
+    for node in nodes:
+        is_online = bool(node.last_seen_at and node.last_seen_at >= cutoff)
+        if is_online:
+            healthy += 1
+        else:
+            stale += 1
+        reported_capacity += max(0, int(node.capacity_bytes or 0))
+        reported_used += max(0, int(node.used_bytes or 0))
+        item = node.public()
+        item["status"] = "healthy" if is_online else "offline"
+        item["capacity_trust"] = "reported_unverified"
+        public_nodes.append(item)
+    _audit_data_access("admin", current_user.id, None, "storage", "network_overview",
+                       {"node_count": len(nodes)})
+    db.session.commit()
+    return jsonify({
+        "ok": True,
+        "network": {
+            "node_count": len(nodes),
+            "healthy_nodes": healthy,
+            "offline_nodes": stale,
+            "reported_capacity_bytes": reported_capacity,
+            "reported_used_bytes": reported_used,
+            "verified_capacity_bytes": 0,
+            "data_plane_enabled": False,
+            "replication_enabled": False,
+        },
+        "logical_quota": usage_snapshot(db.session, StoredFile),
+        "nodes": public_nodes,
+        "warnings": [
+            "ظرفیت گزارش‌شده گره‌ها هنوز راستی‌آزمایی نشده و ظرفیت قابل استفاده محسوب نمی‌شود.",
+            "انتقال فایل و تکثیر داده روی شبکه گره‌ها هنوز فعال نیست."
+        ]
+    })
