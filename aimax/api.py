@@ -10,7 +10,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
 from .knowledge_engine import search_knowledge, knowledge_context
@@ -505,6 +505,55 @@ def update_support_ticket(ticket_id):
     log_activity("support_ticket_updated",{"ticket_id":ticket.id,"status":status}); db.session.commit()
     return jsonify({"ok":True,"ticket_id":ticket.id,"status":ticket.status})
 
+
+
+# AIMAX Storage Network control plane. Nodes report signed heartbeats;
+# object transfer is deliberately not enabled until a node has a verified disk agent.
+def _verify_storage_node_signature(raw_body):
+    secret=os.getenv("AIMAX_STORAGE_NODE_HMAC_SECRET","")
+    supplied=request.headers.get("X-AIMAX-Signature","").strip().lower()
+    if not secret or not supplied: return False
+    expected=hmac.new(secret.encode("utf-8"),raw_body,hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected,supplied)
+
+@api.post("/internal/storage/nodes/heartbeat")
+def storage_node_heartbeat():
+    raw=request.get_data(cache=True)
+    if not _verify_storage_node_signature(raw):
+        return fail("امضای گره ذخیره‌سازی معتبر نیست.",401,"node_auth_failed")
+    data=request.get_json(silent=True) or {}
+    node_id=str(data.get("node_id","")).strip()
+    if not node_id or len(node_id)>100: return fail("شناسه گره معتبر نیست.")
+    try:
+        capacity=int(data.get("capacity_bytes",0)); used=int(data.get("used_bytes",0))
+    except (TypeError,ValueError): return fail("ظرفیت گره معتبر نیست.")
+    if capacity<0 or used<0 or used>capacity: return fail("آمار فضای گره معتبر نیست.")
+    node=StorageNode.query.filter_by(node_id=node_id).first()
+    if not node:
+        node=StorageNode(node_id=node_id,label=str(data.get("label",""))[:120],
+            region=str(data.get("region","unknown"))[:80],role="storage")
+        db.session.add(node)
+    node.capacity_bytes=capacity; node.used_bytes=used
+    node.agent_version=str(data.get("agent_version",""))[:40]
+    node.status="healthy"; node.last_seen_at=now_utc()
+    db.session.commit()
+    return jsonify({"ok":True,"node_id":node.node_id,"accepted":True})
+
+@api.get("/admin/storage/nodes")
+@login_required
+def admin_storage_nodes():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    from datetime import timedelta
+    cutoff=now_utc()-timedelta(minutes=3)
+    rows=StorageNode.query.order_by(StorageNode.created_at.asc()).all()
+    for node in rows:
+        if node.last_seen_at and node.last_seen_at<cutoff and node.status!="offline":
+            node.status="offline"
+    db.session.commit()
+    return jsonify({"ok":True,"nodes":[x.public() for x in rows],
+        "network_ready":bool(rows) and any(x.status=="healthy" for x in rows),
+        "data_plane_enabled":False,
+        "message":"فعلاً فقط ثبت و پایش گره‌ها فعال است؛ انتقال و تکثیر داده پس از نصب عامل دیسک و آزمون بازیابی فعال می‌شود."})
 
 # Admin settings are deliberately allow-listed. The AI assistant can propose only
 # these reversible configuration changes; it cannot edit source code, credentials,
