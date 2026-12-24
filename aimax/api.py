@@ -6,7 +6,7 @@ import hmac
 import uuid
 from werkzeug.utils import secure_filename
 from datetime import timedelta, timezone
-from flask import Blueprint, request, jsonify, current_app
+from flask import Blueprint, request, jsonify, current_app, session
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func
 from .extensions import db
@@ -75,6 +75,38 @@ def login():
         user.role="owner"
         user.set_password(password)
     login_user(user, remember=True); log_activity("login"); db.session.commit()
+    return jsonify({"ok":True,"user":user.public()})
+
+@api.post("/admin/login")
+def admin_login():
+    data=request.get_json(silent=True) or {}
+    email=str(data.get("email","")).strip().lower()
+    password=str(data.get("password",""))
+    if not email or not password or len(password)>1024:
+        return fail("ایمیل و گذرواژه معتبر لازم است.",400,"invalid_credentials")
+    owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
+    admin_emails={x.strip().lower() for x in os.getenv("AIMAX_ADMIN_EMAILS","").split(",") if x.strip()}
+    if not owner_email or (email != owner_email and email not in admin_emails):
+        return fail("ایمیل یا گذرواژه مدیر نادرست است.",401,"invalid_credentials")
+    user=User.query.filter_by(email=email).first()
+    if not user:
+        return fail("حساب مدیر از قبل ایجاد نشده است؛ راه‌اندازی اولیه باید امن و از سمت مالک انجام شود.",403,"admin_not_provisioned")
+    owner_bootstrap=os.getenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","")
+    bootstrap_match=bool(email==owner_email and owner_bootstrap and hmac.compare_digest(password,owner_bootstrap))
+    if not bootstrap_match and not user.check_password(password):
+        return fail("ایمیل یا گذرواژه مدیر نادرست است.",401,"invalid_credentials")
+    if email==owner_email:
+        if user.role not in ("owner","admin","user") or (user.role=="user" and not bootstrap_match):
+            return fail("این حساب مجوز مالک AIMAX را ندارد.",403,"forbidden")
+        if bootstrap_match and user.role!="owner":
+            user.role="owner"
+            user.set_password(password)
+    elif user.role!="admin":
+        return fail("این حساب نقش مدیر مجاز ندارد.",403,"forbidden")
+    session.clear()
+    login_user(user,remember=False,fresh=True)
+    log_activity("admin_login",{"role":user.role})
+    db.session.commit()
     return jsonify({"ok":True,"user":user.public()})
 
 @api.post("/auth/logout")
@@ -388,10 +420,12 @@ def create_order():
 def admin_required():
     if not current_user.is_authenticated:
         return False
-    if current_user.role == "admin":
-        return True
+    email=(current_user.email or "").strip().lower()
     owner_email=os.getenv("AIMAX_OWNER_EMAIL","").strip().lower()
-    return current_user.role == "owner" and bool(owner_email) and current_user.email == owner_email
+    admin_emails={x.strip().lower() for x in os.getenv("AIMAX_ADMIN_EMAILS","").split(",") if x.strip()}
+    if current_user.role=="owner":
+        return bool(owner_email) and email==owner_email
+    return current_user.role=="admin" and email in admin_emails
 
 @api.get("/admin/overview")
 @login_required
