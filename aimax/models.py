@@ -277,3 +277,23 @@ class KnowledgeChunk(db.Model):
     published_at = db.Column(db.DateTime(timezone=True))
     created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
     updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+
+
+class StorageNode(db.Model):
+    """Registered AIMAX-owned storage node; heartbeat metadata only."""
+    id = db.Column(db.Integer, primary_key=True)
+    node_id = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    label = db.Column(db.String(120), nullable=False, default="")
+    region = db.Column(db.String(80), nullable=False, default="unknown")
+    role = db.Column(db.String(24), nullable=False, default="storage")
+    status = db.Column(db.String(20), nullable=False, default="offline", index=True)
+    capacity_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    used_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    agent_version = db.Column(db.String(40), nullable=False, default="")
+    last_seen_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def public(self):
+        return {"node_id":self.node_id,"label":self.label,"region":self.region,"role":self.role,
+            "status":self.status,"capacity_bytes":self.capacity_bytes,"used_bytes":self.used_bytes,
+            "free_bytes":max(0,self.capacity_bytes-self.used_bytes),"agent_version":self.agent_version,
+            "last_seen_at":self.last_seen_at.isoformat() if self.last_seen_at else None}
