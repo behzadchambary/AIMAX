@@ -1,0 +1,27 @@
+[Unit]
+Description=AIMAX Storage Node Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aimax-storage
+Group=aimax-storage
+EnvironmentFile=/etc/aimax/storage-node.env
+ExecStart=/usr/bin/python3 /opt/aimax-storage/aimax_storage_agent.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/
+ReadWritePaths=/var/lib/aimax-storage
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target
