@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 from datetime import timedelta, timezone
 from flask import Blueprint, request, jsonify, current_app, session
 from flask_login import login_user, logout_user, current_user, login_required
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from .extensions import db
 from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
@@ -71,6 +71,9 @@ def login():
     owner_bootstrap_login=bool(owner_email and owner_bootstrap and email==owner_email and password==owner_bootstrap)
     if not user.check_password(password) and not owner_bootstrap_login:
         return fail("ایمیل یا گذرواژه نادرست است.",401,"invalid_credentials")
+    disabled=SystemSetting.query.filter_by(key=f"user_disabled:{user.id}").first()
+    if disabled and disabled.value=="true" and user.role not in ("owner","admin"):
+        return fail("این حساب توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.",403,"account_disabled")
     if owner_bootstrap_login:
         user.role="owner"
         user.set_password(password)
@@ -433,6 +436,14 @@ def admin_required():
         return bool(owner_email) and email==owner_email
     return current_user.role=="admin" and (email in admin_emails or (bool(owner_email) and email==owner_email))
 
+@api.before_request
+def enforce_disabled_account():
+    if current_user.is_authenticated and current_user.role not in ("owner","admin"):
+        disabled=SystemSetting.query.filter_by(key=f"user_disabled:{current_user.id}").first()
+        if disabled and disabled.value=="true":
+            logout_user()
+            return fail("این حساب توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.",403,"account_disabled")
+
 @api.post("/admin/module-visit")
 @login_required
 def admin_module_visit():
@@ -472,7 +483,66 @@ def review_product(product_id):
 @login_required
 def admin_users():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
-    return jsonify({"ok":True,"users":[u.public() for u in User.query.order_by(User.id.desc()).limit(200).all()]})
+    query=str(request.args.get("q","")).strip()[:200]
+    rows=User.query
+    if query:
+        pattern="%"+query.lower()+"%"
+        filters=[func.lower(User.email).like(pattern),func.lower(User.display_name).like(pattern)]
+        if query.isdigit(): filters.append(User.id==int(query))
+        rows=rows.filter(or_(*filters))
+    users=[]
+    for u in rows.order_by(User.id.desc()).limit(200).all():
+        disabled=SystemSetting.query.filter_by(key=f"user_disabled:{u.id}").first()
+        users.append({**u.public(),"is_active":not (disabled and disabled.value=="true")})
+    return jsonify({"ok":True,"users":users,"query":query})
+
+@api.patch("/admin/users/<int:user_id>")
+@login_required
+def admin_update_user(user_id):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    target=User.query.get_or_404(user_id)
+    if target.role in ("owner","admin") or target.id==current_user.id:
+        return fail("تغییر وضعیت یا اشتراک حساب مدیر و مالک از این بخش مجاز نیست.",403,"protected_account")
+    data=request.get_json(silent=True) or {}
+    reason=str(data.get("reason","")).strip()
+    if not reason or len(reason)>500:
+        return fail("برای ثبت تغییر، دلیل کوتاه و معتبر الزامی است.")
+    before={"is_active":True,"plan":target.plan,"credits":target.credits}
+    disabled=SystemSetting.query.filter_by(key=f"user_disabled:{target.id}").first()
+    before["is_active"]=not (disabled and disabled.value=="true")
+    changed=[]
+    if "is_active" in data:
+        if not isinstance(data["is_active"],bool): return fail("وضعیت حساب معتبر نیست.")
+        if not disabled:
+            disabled=SystemSetting(key=f"user_disabled:{target.id}",value="false")
+            db.session.add(disabled)
+        disabled.value="false" if data["is_active"] else "true"
+        changed.append("is_active")
+    if "plan" in data:
+        plan=str(data["plan"]).lower()
+        if plan not in ("free","pro","premium","custom"): return fail("طرح اشتراک انتخاب‌شده معتبر نیست.")
+        target.plan=plan
+        changed.append("plan")
+    if "credits" in data:
+        try: credits=int(data["credits"])
+        except (TypeError,ValueError): return fail("اعتبار باید عدد صحیح باشد.")
+        if credits<0 or credits>1000000000: return fail("اعتبار باید بین صفر تا یک میلیارد باشد.")
+        delta=credits-int(target.credits or 0)
+        if delta:
+            db.session.add(LedgerEntry(user_id=target.id,kind="admin_credit_adjustment",amount=delta,
+                reference=f"admin-credit-{target.id}-{uuid.uuid4().hex}",status="recorded"))
+        target.credits=credits
+        changed.append("credits")
+    if not changed: return fail("هیچ تغییری برای ذخیره ارسال نشده است.")
+    after={"is_active":not (disabled and disabled.value=="true"),"plan":target.plan,"credits":target.credits}
+    db.session.add(AppChangeLog(actor_id=current_user.id,change_type="user_admin_update",
+        target=f"user:{target.id}",before_value=json.dumps(before,ensure_ascii=False),
+        after_value=json.dumps({"values":after,"reason":reason},ensure_ascii=False)))
+    db.session.add(Notification(user_id=target.id,title="به‌روزرسانی حساب AIMAX",
+        body="وضعیت حساب، طرح یا اعتبار شما توسط مدیریت به‌روزرسانی شد. دلیل: "+reason))
+    log_activity("admin_user_updated",{"target_user_id":target.id,"changes":changed,"reason":reason})
+    db.session.commit()
+    return jsonify({"ok":True,"user":{**target.public(),"is_active":after["is_active"]},"message":"تغییرات کاربر ذخیره شد."})
 
 @api.get("/notifications")
 @login_required
@@ -626,6 +696,11 @@ ADMIN_SETTING_RULES = {
     "tool_card_bg": ("text", 7),
     "tool_icon_color": ("text", 7),
     "tool_outline_color": ("text", 7),
+    "theme_bg": ("color", None),
+    "theme_surface": ("color", None),
+    "theme_blue": ("color", None),
+    "theme_purple": ("color", None),
+    "theme_accent": ("color", None),
 }
 
 def validate_admin_setting(key, value):
@@ -636,6 +711,11 @@ def validate_admin_setting(key, value):
     if kind == "text":
         value = str(value).strip()
         if len(value) > constraint: return None, "طول مقدار تنظیم بیش از حد مجاز است."
+    elif kind == "color":
+        value=str(value).strip()
+        if len(value)!=7 or not value.startswith("#") or any(c not in "0123456789abcdefABCDEF" for c in value[1:]):
+            return None, "رنگ باید با قالب HEX مانند #123ABC وارد شود."
+        value=value.upper()
     elif kind == "choice":
         if value not in constraint: return None, "مقدار انتخاب‌شده معتبر نیست."
         value = str(value)
@@ -752,6 +832,13 @@ def admin_restore_release_settings(release_id):
     db.session.add(AppChangeLog(actor_id=current_user.id,change_type="settings_restore",target=release.version,before_value=json.dumps(before,ensure_ascii=False),after_value=json.dumps(release.settings_snapshot or {},ensure_ascii=False)))
     log_activity("release_settings_restored",{"release_id":release.id}); db.session.commit()
     return jsonify({"ok":True,"message":"تنظیمات این نسخه بازیابی شد. این عملیات کد منبع را rollback نمی‌کند."})
+
+@api.get("/settings/theme")
+def public_theme_settings():
+    keys=("theme_bg","theme_surface","theme_blue","theme_purple","theme_accent")
+    defaults={"theme_bg":"#050A12","theme_surface":"#0B1725","theme_blue":"#00BFFF","theme_purple":"#24164A","theme_accent":"#8B5CF6"}
+    values={x.key:x.value for x in SystemSetting.query.filter(SystemSetting.key.in_(keys)).all()}
+    return jsonify({"ok":True,"theme":{key:values.get(key,defaults[key]) for key in keys}})
 
 @api.get("/admin/settings")
 @login_required
