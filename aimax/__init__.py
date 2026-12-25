@@ -5,15 +5,22 @@ from flask import Flask, render_template, jsonify
 from sqlalchemy import text
 from flask_wtf.csrf import CSRFProtect
 from .extensions import db, migrate, login_manager
-from .models import User
+from .models import User, SystemSetting
 from .api import api
 
 csrf = CSRFProtect()
 
 @login_manager.user_loader
 def load_user(user_id):
-    try: return db.session.get(User, int(user_id))
-    except (TypeError, ValueError): return None
+    try:
+        user=db.session.get(User, int(user_id))
+        if user and user.role not in ("owner","admin"):
+            disabled=db.session.get(SystemSetting, f"user_disabled:{user.id}")
+            if disabled and disabled.value=="true":
+                return None
+        return user
+    except (TypeError, ValueError):
+        return None
 
 def create_app(test_config=None):
     app=Flask(__name__,template_folder="../templates",static_folder="../static",static_url_path="/static")
