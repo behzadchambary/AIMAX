@@ -132,7 +132,7 @@ def _phone_hash(phone):
 def send_phone_code():
     data=request.get_json(silent=True) or {}
     phone=str(data.get("phone","")).strip()
-    if not re.fullmatch(r"\\+[1-9][0-9]{7,14}",phone):
+    if not re.fullmatch(r"\+[1-9][0-9]{7,14}",phone):
         return fail("شماره را با کد کشور و به قالب بین‌المللی وارد کن؛ نمونه: +4915112345678")
     account=os.getenv("AIMAX_TWILIO_ACCOUNT_SID","").strip()
     token=os.getenv("AIMAX_TWILIO_AUTH_TOKEN","").strip()
@@ -168,7 +168,7 @@ def verify_phone_code():
     phone=str(data.get("phone","")).strip()
     code=str(data.get("code","")).strip()
     name=str(data.get("name","")).strip()[:80]
-    if not re.fullmatch(r"\\+[1-9][0-9]{7,14}",phone) or not re.fullmatch(r"[0-9]{4,10}",code):
+    if not re.fullmatch(r"\+[1-9][0-9]{7,14}",phone) or not re.fullmatch(r"[0-9]{4,10}",code):
         return fail("شماره موبایل یا کد تأیید معتبر نیست.")
     account=os.getenv("AIMAX_TWILIO_ACCOUNT_SID","").strip()
     token=os.getenv("AIMAX_TWILIO_AUTH_TOKEN","").strip()
