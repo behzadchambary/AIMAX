@@ -162,6 +162,33 @@ async function previewAdminTheme(){
  const values={};document.querySelectorAll('[data-admin-setting^="theme_"]').forEach(el=>values[el.dataset.adminSetting]=el.value);
  applyTheme(values);
 }
+
+async function renderAppearanceEditor(host){
+ try{
+  const d=await api("/api/admin/appearance"),v=d.appearance||{};
+  const colors=[["theme_bg","پس‌زمینه اصلی"],["theme_surface","پنل‌ها و کارت‌ها"],["theme_blue","آبی نئونی"],["theme_purple","بنفش سلطنتی"],["theme_accent","رنگ تأکیدی"],["tool_card_bg","زمینه کارت ابزار"],["tool_icon_color","رنگ آیکون ابزار"],["tool_outline_color","قاب کارت ابزار"]];
+  host.innerHTML='<section class="panel"><h2>استودیو ظاهر AIMAX</h2><p>پیش‌نمایش را بررسی کن؛ انتشار عمومی فقط پس از تأیید تو انجام می‌شود.</p><div class="appearance-color-grid">'+colors.map(([k,label])=>'<label>'+label+'<input type="color" class="field" data-appearance="'+k+'" value="'+esc(v[k])+'"></label>').join("")+'</div><div class="appearance-layout-controls"><label>ستون‌ها<select class="field" data-appearance="tool_grid_columns"><option value="2">۲</option><option value="3">۳</option><option value="4">۴</option></select></label><label>اندازه کارت<select class="field" data-appearance="tool_card_size"><option value="compact">فشرده</option><option value="comfortable">معمولی</option><option value="spacious">بزرگ</option></select></label><label>گردی گوشه<select class="field" data-appearance="tool_card_radius">'+[8,12,16,18,22,26,30].map(n=>'<option>'+n+'</option>').join("")+'</select></label></div><h3>پیش‌نمایش ابزارها</h3><div class="appearance-preview-grid" id="appearancePreviewGrid">'+(catalog||[]).slice(0,8).map(t=>'<article class="appearance-preview-card"><span data-preview-icon="'+esc(t.id)+'">'+esc((v.tool_icons||{})[t.id]||t.icon||"✦")+'</span><b>'+esc(t.name)+'</b></article>').join("")+'</div><div class="appearance-publish-row"><button class="btn-outline" id="appearanceReset">بازنشانی</button><button class="btn-primary" id="publishAppearance">تأیید و انتشار برای همه کاربران</button><span id="appearanceStatus"></span></div></section><section class="panel"><h3>آیکون اختصاصی ابزارها</h3><div class="appearance-icon-list">'+(catalog||[]).map(t=>'<label>'+esc(t.name)+'<input class="field" maxlength="8" data-tool-icon="'+esc(t.id)+'" value="'+esc((v.tool_icons||{})[t.id]||t.icon||"✦")+'"></label>').join("")+'</div></section>';
+  host.dataset.publishedAppearance=JSON.stringify(v);
+  host.querySelector('[data-appearance="tool_grid_columns"]').value=String(v.tool_grid_columns||3);
+  host.querySelector('[data-appearance="tool_card_size"]').value=v.tool_card_size||"comfortable";
+  host.querySelector('[data-appearance="tool_card_radius"]').value=String(v.tool_card_radius||18);
+  previewAppearance();
+ }catch(e){host.innerHTML='<div class="panel error">'+esc(e.message)+'</div>';}
+}
+function currentAppearance(){
+ const base=JSON.parse($("#adminModuleContent")?.dataset.publishedAppearance||"{}"),out={...base,tool_icons:{...(base.tool_icons||{})}};
+ document.querySelectorAll("[data-appearance]").forEach(el=>out[el.dataset.appearance]=el.type==="color"?el.value:(["tool_grid_columns","tool_card_radius"].includes(el.dataset.appearance)?Number(el.value):el.value));
+ document.querySelectorAll("[data-tool-icon]").forEach(el=>out.tool_icons[el.dataset.toolIcon]=el.value);
+ return out;
+}
+function previewAppearance(){
+ const v=currentAppearance();applyTheme(v);
+ const grid=$("#appearancePreviewGrid");if(grid)grid.style.gridTemplateColumns="repeat("+v.tool_grid_columns+",minmax(0,1fr))";
+ document.querySelectorAll("[data-preview-icon]").forEach(el=>el.textContent=v.tool_icons?.[el.dataset.previewIcon]||el.textContent);
+}
+function renderAppearanceAssistant(host){
+ host.innerHTML='<section class="panel"><div class="eyebrow">AIMAX · DESIGN ASSISTANT</div><h2>دستیار طراحی و ظاهر AIMAX</h2><p>این دستیار مستقل از دستیار مدیر است و فقط درباره رنگ‌ها، آیکون‌ها، کارت‌ها و چیدمان راهنمایی می‌کند.</p><div class="admin-chat-thread" id="appearanceAssistantMessages"></div><textarea class="field" id="appearanceAssistantPrompt" placeholder="پیشنهاد طراحی من..."></textarea><button class="btn-primary" id="sendAppearanceAssistant">دریافت پیشنهاد</button><p id="appearanceAssistantStatus"></p></section>';
+}
 function renderAdminAssistantMessages(){
  const host=$("#adminAssistantMessages");if(!host)return;
  const messages=adminChatHistory.length?adminChatHistory:[{role:"assistant",content:"سلام مدیر. من دستیار هوشمند AIMAX هستم. می‌توانی درباره وضعیت سامانه و بخش‌هایی که به داده‌های مدیریتی متصل شده‌اند سؤال کنی. برای تغییرات، پیشنهاد تهیه می‌کنم و پیش از اجرا تأیید تو لازم است."}];
