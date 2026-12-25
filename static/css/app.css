@@ -210,3 +210,16 @@ html[dir=rtl] .tool-card{text-align:right}
 .admin-chat-thread:empty:after{content:"گفت‌وگو را با نوشتن پیام آغاز کن.";color:#aaa6c5}
 .admin-module-card[hidden]{display:none}
 @media(max-width:520px){.admin-module-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.admin-module-card{padding:6px;border-radius:11px;gap:7px}.admin-module-card .admin-module-icon{width:34px;height:34px;font-size:21px}.admin-module-card .admin-module-label{font-size:10px}.admin-chat-message{max-width:96%}}
+
+/* AIMAX global theme controls */
+:root{--theme-bg:#050A12;--theme-surface:#0B1725;--theme-blue:#00BFFF;--theme-purple:#24164A;--theme-accent:#8B5CF6}
+body{background:radial-gradient(ellipse at 75% -15%,color-mix(in srgb,var(--theme-blue) 18%,transparent) 0,transparent 37%),var(--theme-bg)}
+.panel,.feature-panel,.tool-card,.admin-section-head,.admin-module-card{background:linear-gradient(145deg,var(--theme-surface),color-mix(in srgb,var(--theme-purple) 35%,var(--theme-bg)));border-color:color-mix(in srgb,var(--theme-accent) 32%,#17384e)}
+.btn-primary{background:linear-gradient(110deg,var(--theme-blue),var(--theme-accent));border-color:var(--theme-blue)}
+.admin-user-search{display:flex;gap:9px;margin:12px 0 18px}.admin-user-search .field{flex:1}
+.admin-user-card{padding:15px;margin:12px 0;border:1px solid #343052;border-radius:13px;background:linear-gradient(145deg,#121329,#101c2c)}
+.admin-user-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.admin-user-head small{display:block;color:var(--muted);font-size:11px}
+.admin-user-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:13px 0}.admin-user-controls label,.admin-user-reason{font-size:11px;color:#b8c8d8}
+.admin-user-controls .field,.admin-user-reason .field{margin-top:5px}
+.admin-color-input{height:45px;padding:4px;cursor:pointer}
+@media(max-width:600px){.admin-user-controls{grid-template-columns:1fr}.admin-user-search{flex-wrap:wrap}}
