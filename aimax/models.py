@@ -19,7 +19,16 @@ class User(UserMixin, db.Model):
     def set_password(self, value): self.password_hash = generate_password_hash(value)
     def check_password(self, value): return check_password_hash(self.password_hash, value)
     def public(self):
-        return {"id": self.id, "email": self.email, "name": self.display_name, "role": self.role, "language": self.language, "plan": self.plan, "credits": self.credits}
+        phone = None
+        email = self.email
+        if self.email.endswith("@phone.aimax.invalid"):
+            email = ""
+            try:
+                row = db.session.get(SystemSetting, f"user_phone:{self.id}")
+                phone = row.value if row else None
+            except Exception:
+                phone = None
+        return {"id": self.id, "email": email, "phone": phone, "name": self.display_name, "role": self.role, "language": self.language, "plan": self.plan, "credits": self.credits}
 
 class Project(db.Model):
     id = db.Column(db.Integer, primary_key=True)
