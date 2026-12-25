@@ -93,9 +93,13 @@ async function loadAdminModule(section){
  if(section==="dashboard"){
   try{const d=await api("/api/admin/overview");host.innerHTML='<div class="stat-grid">'+Object.entries(d).filter(([k])=>k!=="ok").map(([k,v])=>'<div class="panel"><small>'+esc(k.replaceAll("_"," "))+'</small><b>'+esc(v)+'</b></div>').join("")+'</div>';}catch(e){host.innerHTML='<div class="panel error">'+esc(e.message)+'</div>';}
  }else if(section==="users"){
-  host.innerHTML='<div class="panel"><h2>مدیریت کاربران</h2><p class="fineprint">جست‌وجو با نام، ایمیل یا شناسه. حساب‌های مدیر و مالک در این فهرست قابل تغییر نیستند.</p><div class="admin-user-search"><input class="field" id="adminUserQuery" placeholder="نام، ایمیل یا شناسه کاربر"><button class="btn-primary" id="adminUserSearchButton">جست‌وجو</button></div><div id="adminUserResults">در حال دریافت کاربران…</div></div>';
+  host.innerHTML='<div class="panel"><h2>مدیریت کاربران</h2><p class="fineprint">تمام کاربران به‌صورت پیش‌فرض نمایش داده می‌شوند. جست‌وجو با نام، ایمیل یا شناسه؛ مدیران و مالک برای امنیت قابل تغییر نیستند.</p><div class="admin-user-search"><input class="field" id="adminUserQuery" type="search" placeholder="جست‌وجو با نام، ایمیل یا شناسه"><button class="btn-primary" id="adminUserSearchButton">جست‌وجو</button><button class="btn-outline" id="adminUserClear">نمایش همه</button></div><div class="fineprint" id="adminUserCount"></div><div id="adminUserResults">در حال دریافت کاربران…</div></div>';
   await loadAdminUsers("");
- }else if(section==="product_approvals"){
+ }else if(section==="appearance"){
+  await renderAppearanceEditor(host);
+ }else if(section==="appearance_assistant"){
+  renderAppearanceAssistant(host);
+  }else if(section==="product_approvals"){
   try{const d=await api("/api/admin/products/pending");host.innerHTML='<div class="panel"><h2>محصولات در انتظار تأیید</h2>'+(d.products.length?d.products.map(p=>'<div class="approval-row"><span>'+esc(p.title)+'</span><button data-review="'+p.id+'" data-decision="approve">تأیید</button><button data-review="'+p.id+'" data-decision="reject">رد</button></div>').join(""):'محصولی در انتظار بررسی نیست.')+'</div>';}catch(e){host.innerHTML='<div class="panel error">'+esc(e.message)+'</div>';}
  }else if(section==="support"){
   try{const d=await api("/api/admin/support/tickets");host.innerHTML='<div class="panel"><h2>درخواست‌های پشتیبانی</h2>'+(d.tickets.length?d.tickets.map(x=>'<article class="admin-proposal"><b>#'+x.id+' · '+esc(x.subject)+'</b><p>'+esc(x.message)+'</p><select class="field" id="adminTicketState'+x.id+'"><option value="open">باز</option><option value="in_progress">در حال بررسی</option><option value="resolved">حل‌شده</option><option value="closed">بسته</option></select><textarea class="field" id="adminTicketReply'+x.id+'" placeholder="پاسخ مدیر">'+esc(x.admin_reply||"")+'</textarea><button class="btn-primary" data-admin-ticket="'+x.id+'">ذخیره پاسخ</button></article>').join(""):'درخواستی وجود ندارد.')+'</div>';}catch(e){host.innerHTML='<div class="panel error">'+esc(e.message)+'</div>';}
@@ -145,6 +149,7 @@ async function loadAdminUsers(query=""){
  const host=$("#adminUserResults");if(!host)return;
  try{
   const d=await api("/api/admin/users"+(query?"?q="+encodeURIComponent(query):""));
+  const count=$("#adminUserCount");if(count)count.textContent="تعداد کاربران قابل مدیریت: "+d.users.length;
   host.innerHTML=d.users.length?d.users.map(u=>'<article class="admin-user-card"><div class="admin-user-head"><div><b>'+esc(u.name)+'</b><small>'+esc(u.email)+' · #'+u.id+'</small></div><span class="tag">'+(u.is_active?"فعال":"غیرفعال")+'</span></div><div class="admin-user-controls"><label>وضعیت حساب<select class="field" id="userActive'+u.id+'"><option value="true" '+(u.is_active?"selected":"")+'>فعال</option><option value="false" '+(!u.is_active?"selected":"")+'>غیرفعال</option></select></label><label>طرح اشتراک<select class="field" id="userPlan'+u.id+'">'+["free","pro","premium","custom"].map(p=>'<option value="'+p+'" '+(u.plan===p?"selected":"")+'>'+p.toUpperCase()+'</option>').join("")+'</select></label><label>اعتبار<input class="field" type="number" min="0" max="1000000000" id="userCredits'+u.id+'" value="'+Number(u.credits||0)+'"></label></div><label class="admin-user-reason">دلیل تغییر<input class="field" id="userReason'+u.id+'" maxlength="500" placeholder="دلیل اعمال تغییر را وارد کن"></label><button class="btn-primary" data-admin-user-save="'+u.id+'">ذخیره تغییرات کاربر</button></article>').join(""):'<p class="fineprint">کاربری مطابق جست‌وجو پیدا نشد.</p>';
  }catch(e){host.innerHTML='<div class="panel error">'+esc(e.message)+'</div>';}
 }
