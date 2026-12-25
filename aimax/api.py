@@ -476,7 +476,7 @@ def review_product(product_id):
 def admin_users():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
     query=str(request.args.get("q","")).strip()[:200]
-    rows=User.query.filter(User.role.notin_(("owner","admin")))
+    rows=User.query
     if query:
         pattern="%"+query.lower()+"%"
         filters=[func.lower(User.email).like(pattern),func.lower(User.display_name).like(pattern)]
@@ -485,7 +485,7 @@ def admin_users():
     users=[]
     for u in rows.order_by(User.id.desc()).limit(5000).all():
         disabled=SystemSetting.query.filter_by(key=f"user_disabled:{u.id}").first()
-        users.append({**u.public(),"is_active":not (disabled and disabled.value=="true")})
+        users.append({**u.public(),"is_active":not (disabled and disabled.value=="true"),"can_manage":u.role not in ("owner","admin") and u.id!=current_user.id})
     return jsonify({"ok":True,"users":users,"query":query})
 
 @api.patch("/admin/users/<int:user_id>")
