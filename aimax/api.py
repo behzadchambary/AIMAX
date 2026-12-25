@@ -603,6 +603,9 @@ def admin_users():
     if query:
         pattern="%"+query.lower()+"%"
         filters=[func.lower(User.email).like(pattern),func.lower(User.display_name).like(pattern)]
+        phone_rows=SystemSetting.query.filter(SystemSetting.key.like("user_phone:%"),SystemSetting.value.like(pattern)).all()
+        phone_ids=[int(x.key.split(":")[-1]) for x in phone_rows if x.key.split(":")[-1].isdigit()]
+        if phone_ids: filters.append(User.id.in_(phone_ids))
         if query.isdigit(): filters.append(User.id==int(query))
         rows=rows.filter(or_(*filters))
     users=[]
