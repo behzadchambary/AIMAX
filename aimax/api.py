@@ -814,6 +814,60 @@ def admin_assistant_propose():
     db.session.commit()
     return jsonify({"ok":True,"proposal":proposal.public(),"model":model}),201
 
+@api.post("/admin/assistant/chat")
+@login_required
+def admin_assistant_chat():
+    if not admin_required():
+        return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data=request.get_json(silent=True) or {}
+    prompt=str(data.get("prompt","")).strip()
+    if not prompt or len(prompt)>8000:
+        return fail("پیام باید بین ۱ تا ۸۰۰۰ نویسه باشد.")
+    raw_history=data.get("history",[])
+    if not isinstance(raw_history,list):
+        raw_history=[]
+    safe_history=[]
+    for item in raw_history[-12:]:
+        if not isinstance(item,dict) or item.get("role") not in ("user","assistant"):
+            continue
+        content=str(item.get("content","")).strip()
+        if content and len(content)<=6000:
+            safe_history.append({"role":item["role"],"content":content})
+    try:
+        overview={
+            "users":User.query.count(),
+            "projects":Project.query.count(),
+            "pending_products":Product.query.filter_by(status="pending").count(),
+            "orders":Order.query.count(),
+            "tools":len(TOOLS),
+            "ai_provider_configured":bool(current_app.config.get("AI_PROVIDER_CONFIGURED")),
+        }
+    except Exception:
+        db.session.rollback()
+        overview={"status":"some overview metrics are currently unavailable"}
+    system=(
+        "You are the AIMAX administrator's private management assistant. Respond naturally in Persian. "
+        "You are authenticated as an authorized AIMAX administrator. Use only the operational summary supplied below; "
+        "do not invent metrics, claim to have inspected services or records you cannot access, and never reveal secrets, "
+        "passwords, API keys, private user content, or personal data. You may explain, analyze available aggregate metrics, "
+        "and recommend next steps. You cannot execute actions from this chat endpoint. For any change, explain that a "
+        "separate proposal must be created and explicitly approved by the administrator. If the requested information "
+        "is outside the connected summary, clearly say that this data source is not connected yet. "
+        "Operational summary: "+json.dumps(overview,ensure_ascii=False)
+    )
+    messages=[{"role":"system","content":system}]+safe_history
+    if not safe_history or safe_history[-1].get("content")!=prompt:
+        messages.append({"role":"user","content":prompt})
+    try:
+        answer,model=chat_completion(messages)
+    except ProviderNotConfigured as exc:
+        return fail(str(exc),503,"provider_not_configured")
+    except ProviderError as exc:
+        return fail(str(exc),502,"provider_error")
+    log_activity("admin_ai_chat_message",{"model":model})
+    db.session.commit()
+    return jsonify({"ok":True,"answer":str(answer)[:12000],"model":model})
+
 @api.get("/admin/assistant/proposals")
 @login_required
 def admin_assistant_proposals():
