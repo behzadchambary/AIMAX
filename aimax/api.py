@@ -71,6 +71,8 @@ def login():
     owner_bootstrap_login=bool(owner_email and owner_bootstrap and email==owner_email and password==owner_bootstrap)
     if not user.check_password(password) and not owner_bootstrap_login:
         return fail("ایمیل یا گذرواژه نادرست است.",401,"invalid_credentials")
+    if mapping is None:
+        db.session.add(SystemSetting(key="phone_map:"+digest,value=str(user.id)))
     disabled=SystemSetting.query.filter_by(key=f"user_disabled:{user.id}").first()
     if disabled and disabled.value=="true" and user.role not in ("owner","admin"):
         return fail("این حساب توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.",403,"account_disabled")
