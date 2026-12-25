@@ -483,7 +483,7 @@ def admin_users():
         if query.isdigit(): filters.append(User.id==int(query))
         rows=rows.filter(or_(*filters))
     users=[]
-    for u in rows.order_by(User.id.desc()).limit(200).all():
+    for u in rows.order_by(User.id.desc()).limit(5000).all():
         disabled=SystemSetting.query.filter_by(key=f"user_disabled:{u.id}").first()
         users.append({**u.public(),"is_active":not (disabled and disabled.value=="true")})
     return jsonify({"ok":True,"users":users,"query":query})
@@ -825,12 +825,96 @@ def admin_restore_release_settings(release_id):
     log_activity("release_settings_restored",{"release_id":release.id}); db.session.commit()
     return jsonify({"ok":True,"message":"تنظیمات این نسخه بازیابی شد. این عملیات کد منبع را rollback نمی‌کند."})
 
+DEFAULT_APPEARANCE = {
+    "theme_bg":"#050A12","theme_surface":"#0B1725","theme_blue":"#00BFFF",
+    "theme_purple":"#24164A","theme_accent":"#8B5CF6",
+    "tool_card_bg":"#101A2B","tool_icon_color":"#8B9CFF","tool_outline_color":"#36577A",
+    "tool_grid_columns":3,"tool_card_size":"comfortable","tool_card_radius":18,"tool_icons":{}
+}
+
 @api.get("/settings/theme")
 def public_theme_settings():
-    keys=("theme_bg","theme_surface","theme_blue","theme_purple","theme_accent")
-    defaults={"theme_bg":"#050A12","theme_surface":"#0B1725","theme_blue":"#00BFFF","theme_purple":"#24164A","theme_accent":"#8B5CF6"}
-    values={x.key:x.value for x in SystemSetting.query.filter(SystemSetting.key.in_(keys)).all()}
-    return jsonify({"ok":True,"theme":{key:values.get(key,defaults[key]) for key in keys}})
+    row=SystemSetting.query.filter_by(key="published_appearance").first()
+    try: appearance=json.loads(row.value) if row and row.value else {}
+    except (ValueError,TypeError): appearance={}
+    merged={**DEFAULT_APPEARANCE,**(appearance if isinstance(appearance,dict) else {})}
+    return jsonify({"ok":True,"theme":merged})
+
+@api.get("/admin/appearance")
+@login_required
+def admin_get_appearance():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    row=SystemSetting.query.filter_by(key="published_appearance").first()
+    try: published=json.loads(row.value) if row and row.value else {}
+    except (ValueError,TypeError): published={}
+    return jsonify({"ok":True,"appearance":{**DEFAULT_APPEARANCE,**published}})
+
+@api.post("/admin/appearance/publish")
+@login_required
+def admin_publish_appearance():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    config=(request.get_json(silent=True) or {}).get("appearance")
+    if not isinstance(config,dict): return fail("تنظیمات ظاهر معتبر نیست.")
+    clean=dict(DEFAULT_APPEARANCE)
+    for key in ("theme_bg","theme_surface","theme_blue","theme_purple","theme_accent","tool_card_bg","tool_icon_color","tool_outline_color"):
+        value=str(config.get(key,clean[key])).strip()
+        if len(value)!=7 or not value.startswith("#") or any(c not in "0123456789abcdefABCDEF" for c in value[1:]): return fail("رنگ نامعتبر است: "+key)
+        clean[key]=value.upper()
+    try: cols=int(config.get("tool_grid_columns",3)); radius=int(config.get("tool_card_radius",18))
+    except (TypeError,ValueError): return fail("چیدمان یا گردی کارت معتبر نیست.")
+    if cols not in (2,3,4) or radius not in (8,12,16,18,22,26,30): return fail("مقدار چیدمان یا گردی کارت خارج از محدوده است.")
+    size=str(config.get("tool_card_size","comfortable"))
+    icons=config.get("tool_icons",{})
+    if size not in ("compact","comfortable","spacious") or not isinstance(icons,dict) or len(icons)>40: return fail("اندازه کارت یا آیکون‌ها معتبر نیست.")
+    clean.update({"tool_grid_columns":cols,"tool_card_radius":radius,"tool_card_size":size,"tool_icons":{str(k)[:48]:str(v)[:8] for k,v in icons.items()}})
+    row=SystemSetting.query.filter_by(key="published_appearance").first()
+    before=row.value if row else json.dumps(DEFAULT_APPEARANCE,ensure_ascii=False)
+    serialized=json.dumps(clean,ensure_ascii=False)
+    if not row: db.session.add(SystemSetting(key="published_appearance",value=serialized))
+    else: row.value=serialized
+    db.session.add(AppChangeLog(actor_id=current_user.id,change_type="appearance_published",target="global_appearance",before_value=before,after_value=serialized))
+    log_activity("global_appearance_published",{"columns":cols,"card_size":size})
+    db.session.commit()
+    return jsonify({"ok":True,"appearance":clean,"message":"ظاهر جدید برای همه کاربران منتشر شد."})
+
+@api.post("/admin/appearance/assistant")
+@login_required
+def admin_appearance_assistant():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    prompt=str((request.get_json(silent=True) or {}).get("prompt","")).strip()
+    if not prompt or len(prompt)>4000: return fail("درخواست باید بین ۱ تا ۴۰۰۰ نویسه باشد.")
+    system=("You are AIMAX Appearance Design Assistant, separate from the general admin assistant. "
+      "Help with colors, tool icons, card layouts, spacing and responsive design. Never claim to publish changes. "
+      "Return practical suggestions in Persian and never recommend removing existing features.")
+    try: answer,model=chat_completion([{"role":"system","content":system},{"role":"user","content":prompt}])
+    except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
+    except ProviderError as exc: return fail(str(exc),502,"provider_error")
+    return jsonify({"ok":True,"answer":answer,"model":model})
+
+@api.get("/admin/modules/<string:section>")
+@login_required
+def admin_module_data(section):
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    allowed={"roles","admins","models","api","providers","generation","projects","files","marketplace","sellers","buyers","orders","payments","settlements","subscriptions","credits","transactions","discounts","support_ai","notifications","templates","academy","creator_profiles","analytics","financial_reports","security","events","sessions","infrastructure","backups","errors","queue","limits","qa","messaging","releases","audit_logs","privacy","device_storage","consent_management","data_access","data_retention","admin_permissions","system_health"}
+    if section not in allowed: return fail("بخش مدیریتی ناشناخته است.",404,"module_not_found")
+    counts={"users":User.query.count(),"projects":Project.query.count(),"files":StoredFile.query.count(),
+      "products":Product.query.count(),"orders":Order.query.count(),"support_tickets":SupportTicket.query.count(),
+      "notifications":Notification.query.count(),"credits_ledger":LedgerEntry.query.count(),
+      "storage_nodes":StorageNode.query.count(),"backups":BackupRun.query.count(),"releases":AppRelease.query.count(),
+      "knowledge_entries":KnowledgeEntry.query.count(),"activities":Activity.query.count()}
+    mapping={"projects":["projects"],"files":["files"],"marketplace":["products"],"sellers":["users","products"],
+      "buyers":["users","orders"],"orders":["orders"],"payments":["orders","credits_ledger"],"settlements":["credits_ledger"],
+      "subscriptions":["users"],"credits":["credits_ledger"],"transactions":["credits_ledger","orders"],
+      "support_ai":["support_tickets"],"notifications":["notifications"],"templates":["knowledge_entries"],
+      "academy":["knowledge_entries"],"analytics":["activities","users"],"financial_reports":["orders","credits_ledger"],
+      "events":["activities"],"backups":["backups"],"releases":["releases"],"audit_logs":["activities"],
+      "device_storage":["storage_nodes","files"],"system_health":["users","projects","orders","storage_nodes"]}
+    metrics={key:counts[key] for key in mapping.get(section,[])}
+    latest=AppChangeLog.query.order_by(AppChangeLog.created_at.desc()).limit(12).all()
+    connected=section in {"projects","files","marketplace","orders","credits","transactions","notifications","events","backups","releases","audit_logs","device_storage","system_health"}
+    return jsonify({"ok":True,"section":section,"metrics":metrics,"connected":connected,
+      "recent_changes":[{"type":x.change_type,"target":x.target,"at":x.created_at.isoformat()} for x in latest],
+      "note":"آمار فقط از داده‌های واقعی پایگاه داده خوانده شده است؛ API عملیاتی بخش‌های متصل‌نشده هنوز پیاده‌سازی نشده است."})
 
 @api.get("/admin/settings")
 @login_required
