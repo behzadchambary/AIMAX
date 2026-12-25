@@ -88,11 +88,17 @@ def admin_login():
     admin_emails={x.strip().lower() for x in os.getenv("AIMAX_ADMIN_EMAILS","").split(",") if x.strip()}
     if not owner_email or (email != owner_email and email not in admin_emails):
         return fail("ایمیل یا گذرواژه مدیر نادرست است.",401,"invalid_credentials")
-    user=User.query.filter_by(email=email).first()
-    if not user:
-        return fail("حساب مدیر از قبل ایجاد نشده است؛ راه‌اندازی اولیه باید امن و از سمت مالک انجام شود.",403,"admin_not_provisioned")
     owner_bootstrap=os.getenv("AIMAX_OWNER_BOOTSTRAP_PASSWORD","")
     bootstrap_match=bool(email==owner_email and owner_bootstrap and hmac.compare_digest(password,owner_bootstrap))
+    user=User.query.filter_by(email=email).first()
+    if not user:
+        if not bootstrap_match:
+            return fail("حساب مدیر هنوز راه‌اندازی نشده است؛ ورود اولیه فقط با ایمیل مالک و گذرواژه امن سرور امکان‌پذیر است.",403,"admin_not_provisioned")
+        user=User(email=email,display_name=email.split("@",1)[0][:80])
+        user.role="owner"
+        user.set_password(password)
+        db.session.add(user)
+        db.session.flush()
     if not bootstrap_match and not user.check_password(password):
         return fail("ایمیل یا گذرواژه مدیر نادرست است.",401,"invalid_credentials")
     if email==owner_email:
