@@ -140,3 +140,14 @@ For the free-budget core rollout, implement and test in this order:
 3. Code/project generation for Website Builder, App Builder, and Game Studio, followed by ZIP packaging and preview.
 4. Image generation only through a genuinely free/self-hosted model runtime with sufficient compute.
 5. Video generation last; do not promise hosted video inference on the current free Render web instance.
+
+
+## Phone OTP sign-in and personal tool icons
+
+- The account page includes phone-number sign-in and registration through Twilio Verify SMS. Phone numbers must be submitted in E.164 format, including the country prefix (for example `+4915112345678`).
+- Configure these **Render environment variables** before enabling SMS: `AIMAX_TWILIO_ACCOUNT_SID`, `AIMAX_TWILIO_AUTH_TOKEN`, and `AIMAX_TWILIO_VERIFY_SERVICE_SID`. Create a Twilio Verify service and use its Service SID. Keep all values private; never commit them to GitHub.
+- Without those provider credentials, AIMAX explicitly reports that SMS is not configured; it does not pretend that a code was sent.
+- OTP requests are throttled to one request per minute and at most five requests per phone number per hour. Twilio Verify validates the code; AIMAX does not store plaintext OTPs.
+- Phone accounts are created on first successful verification. Existing email accounts can link a verified phone from **Settings → Connect phone number**. The account is then reusable for later phone sign-ins.
+- Remember-me cookies are HTTP-only, secure on Render, and configured for up to 30 days. Users may still be asked to sign in again if they sign out, clear browser data, or the session is revoked.
+- Users can override individual tool icons in Settings. Their choices are stored per account and override the global icon only for that user. The admin's published icon defaults remain available; tool names, descriptions, and functionality are not changed by icon preferences.
