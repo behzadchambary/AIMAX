@@ -7,6 +7,9 @@ import uuid
 from werkzeug.utils import secure_filename
 from datetime import timedelta, timezone
 from flask import Blueprint, request, jsonify, current_app, session
+import requests
+import re
+import time
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func, or_
 from .extensions import db
@@ -119,6 +122,124 @@ def admin_login():
     log_activity("admin_login",{"role":user.role})
     db.session.commit()
     return jsonify({"ok":True,"user":user.public()})
+
+
+def _phone_hash(phone):
+    secret=str(current_app.config.get("SECRET_KEY","")).encode()
+    return hmac.new(secret,phone.encode(),hashlib.sha256).hexdigest()
+
+@api.post("/auth/phone/send")
+def send_phone_code():
+    data=request.get_json(silent=True) or {}
+    phone=str(data.get("phone","")).strip()
+    if not re.fullmatch(r"\\+[1-9][0-9]{7,14}",phone):
+        return fail("شماره را با کد کشور و به قالب بین‌المللی وارد کن؛ نمونه: +4915112345678")
+    account=os.getenv("AIMAX_TWILIO_ACCOUNT_SID","").strip()
+    token=os.getenv("AIMAX_TWILIO_AUTH_TOKEN","").strip()
+    service=os.getenv("AIMAX_TWILIO_VERIFY_SERVICE_SID","").strip()
+    if not (account and token and service):
+        return fail("ارسال پیامک هنوز فعال نشده است؛ مدیر باید سرویس پیامک Twilio Verify را در تنظیمات امن سرور متصل کند.",503,"sms_provider_not_configured")
+    key="phone_otp_rate:"+_phone_hash(phone)
+    now=int(time.time())
+    rate=SystemSetting.query.filter_by(key=key).first()
+    try: history=[int(x) for x in json.loads(rate.value)] if rate and rate.value else []
+    except (ValueError,TypeError): history=[]
+    history=[x for x in history if now-x<3600]
+    if history and now-history[-1]<60: return fail("برای دریافت کد جدید کمی صبر کن.",429,"otp_rate_limited")
+    if len(history)>=5: return fail("سقف درخواست کد برای این شماره در یک ساعت پر شده است.",429,"otp_rate_limited")
+    history.append(now)
+    if not rate: db.session.add(SystemSetting(key=key,value=json.dumps(history)))
+    else: rate.value=json.dumps(history)
+    db.session.commit()
+    try:
+        response=requests.post(f"https://verify.twilio.com/v2/Services/{service}/Verifications",data={"To":phone,"Channel":"sms"},auth=(account,token),timeout=12)
+        payload=response.json() if response.content else {}
+        if response.status_code not in (200,201):
+            current_app.logger.warning("SMS verification request failed: status=%s",response.status_code)
+            return fail("ارسال کد پیامکی ناموفق بود. شماره و تنظیمات سرویس پیامک را بررسی کن.",502,"sms_send_failed")
+        return jsonify({"ok":True,"message":"کد تأیید ارسال شد.","status":payload.get("status","pending")})
+    except requests.RequestException:
+        current_app.logger.exception("SMS provider request failed")
+        return fail("ارتباط با سرویس پیامک برقرار نشد؛ دوباره تلاش کن.",502,"sms_provider_unavailable")
+
+@api.post("/auth/phone/verify")
+def verify_phone_code():
+    data=request.get_json(silent=True) or {}
+    phone=str(data.get("phone","")).strip()
+    code=str(data.get("code","")).strip()
+    name=str(data.get("name","")).strip()[:80]
+    if not re.fullmatch(r"\\+[1-9][0-9]{7,14}",phone) or not re.fullmatch(r"[0-9]{4,10}",code):
+        return fail("شماره موبایل یا کد تأیید معتبر نیست.")
+    account=os.getenv("AIMAX_TWILIO_ACCOUNT_SID","").strip()
+    token=os.getenv("AIMAX_TWILIO_AUTH_TOKEN","").strip()
+    service=os.getenv("AIMAX_TWILIO_VERIFY_SERVICE_SID","").strip()
+    if not (account and token and service): return fail("سرویس پیامک هنوز در سرور متصل نشده است.",503,"sms_provider_not_configured")
+    try:
+        response=requests.post(f"https://verify.twilio.com/v2/Services/{service}/VerificationCheck",data={"To":phone,"Code":code},auth=(account,token),timeout=12)
+        payload=response.json() if response.content else {}
+        if response.status_code!=200 or payload.get("status")!="approved":
+            return fail("کد تأیید نادرست یا منقضی شده است.",401,"invalid_otp")
+    except requests.RequestException:
+        current_app.logger.exception("SMS verification check failed")
+        return fail("بررسی کد با سرویس پیامک انجام نشد؛ دوباره تلاش کن.",502,"sms_provider_unavailable")
+    digest=_phone_hash(phone)
+    mapping=SystemSetting.query.filter_by(key="phone_map:"+digest).first()
+    user=db.session.get(User,int(mapping.value)) if mapping and mapping.value.isdigit() else None
+    if current_user.is_authenticated:
+        if user and user.id!=current_user.id: return fail("این شماره قبلاً به حساب دیگری متصل شده است.",409,"phone_already_linked")
+        user=current_user
+    elif user is None:
+        synthetic_email="phone-"+digest+"@phone.aimax.invalid"
+        user=User.query.filter_by(email=synthetic_email).first()
+        if user is None:
+            user=User(email=synthetic_email,display_name=name or ("کاربر "+phone[-4:]))
+            user.set_password(secrets.token_urlsafe(48))
+            db.session.add(user);db.session.flush()
+            db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
+    if mapping is None: db.session.add(SystemSetting(key="phone_map:"+digest,value=str(user.id)))
+    else: mapping.value=str(user.id)
+    disabled=SystemSetting.query.filter_by(key=f"user_disabled:{user.id}").first()
+    if disabled and disabled.value=="true" and user.role not in ("owner","admin"):
+        db.session.rollback()
+        return fail("این حساب توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیر.",403,"account_disabled")
+    phone_row=SystemSetting.query.filter_by(key=f"user_phone:{user.id}").first()
+    if not phone_row: db.session.add(SystemSetting(key=f"user_phone:{user.id}",value=phone))
+    else: phone_row.value=phone
+    if name and user.display_name.startswith("کاربر "): user.display_name=name
+    login_user(user,remember=True,fresh=True)
+    log_activity("phone_verified_login",{"phone_hash":digest[:16]})
+    db.session.commit()
+    return jsonify({"ok":True,"user":user.public(),"remember_days":30})
+
+@api.get("/appearance/preferences")
+@login_required
+def get_appearance_preferences():
+    row=SystemSetting.query.filter_by(key=f"user_appearance:{current_user.id}").first()
+    try: prefs=json.loads(row.value) if row and row.value else {}
+    except (ValueError,TypeError): prefs={}
+    return jsonify({"ok":True,"preferences":prefs if isinstance(prefs,dict) else {}})
+
+@api.put("/appearance/preferences")
+@login_required
+def save_appearance_preferences():
+    data=request.get_json(silent=True) or {}
+    icons=data.get("tool_icons",{})
+    if not isinstance(icons,dict) or len(icons)>40: return fail("تنظیمات آیکون‌ها معتبر نیست.")
+    clean={}
+    allowed={item.get("id") for item in TOOLS if isinstance(item,dict)}
+    for tool_id,value in icons.items():
+        key=str(tool_id)[:48]
+        if key not in allowed: return fail("شناسه ابزار معتبر نیست.")
+        symbol=str(value).strip()
+        if len(symbol)>8: return fail("نماد آیکون بیش از حد طولانی است.")
+        if symbol: clean[key]=symbol
+    key=f"user_appearance:{current_user.id}"
+    row=SystemSetting.query.filter_by(key=key).first()
+    if not row: db.session.add(SystemSetting(key=key,value=json.dumps({"tool_icons":clean},ensure_ascii=False)))
+    else: row.value=json.dumps({"tool_icons":clean},ensure_ascii=False)
+    log_activity("personal_appearance_updated",{"icon_count":len(clean)})
+    db.session.commit()
+    return jsonify({"ok":True,"preferences":{"tool_icons":clean}})
 
 @api.post("/auth/logout")
 @login_required
