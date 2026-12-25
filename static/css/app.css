@@ -161,3 +161,20 @@ html[dir=rtl] .tool-card{text-align:right}
 .admin-module-label{font-size:11px;line-height:1.45;color:#fff}
 .admin-chat-page{max-width:980px;margin:0 auto;display:grid;gap:14px}.admin-chat-head,.admin-chat-thread,.admin-chat-compose{background:#101725;border:1px solid #293c5c;border-radius:16px;padding:16px}.admin-chat-head h1{margin:8px 0}.admin-chat-thread{min-height:260px;max-height:48vh;overflow:auto;display:grid;gap:10px}.admin-chat-welcome,.admin-proposal{background:#171d2c;border:1px solid #3b4260;border-radius:12px;padding:13px;color:#e9e8f4}.admin-chat-compose textarea{min-height:90px}.admin-detail-page{min-height:210px}.admin-detail-heading{display:flex;align-items:center;gap:13px}.admin-detail-heading h2{margin:0 0 5px}.admin-detail-heading p{margin:0;color:var(--muted);font-size:13px}.admin-detail-status{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:22px 0;padding:14px;background:#121c32;border:1px solid #344a70;border-radius:12px}
 @media(max-width:720px){.admin-module-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.admin-module-button{min-height:78px}.admin-module-label{font-size:10px}}
+
+/* Secure administrator sign-in */
+.admin-login-wrap{max-width:620px;margin:clamp(22px,6vh,70px) auto;padding:0 12px}
+.admin-login-heading{text-align:center;margin:0 auto 20px;max-width:520px}
+.admin-login-heading h1{margin:10px 0 8px;font-size:clamp(25px,4vw,36px);color:#f2f5ff}
+.admin-login-heading p{color:var(--muted);font-size:13px;line-height:1.9}
+.admin-login-mark{width:58px;height:58px;display:grid;place-items:center;margin:0 auto 14px;border-radius:17px;border:1px solid #5544a0;background:linear-gradient(145deg,#17152d,#0c2940);color:#a99aff;font-size:28px;font-weight:800;box-shadow:0 12px 35px #070610}
+.admin-login-card{max-width:100%;padding:clamp(20px,4vw,32px);border:1px solid #343052;background:linear-gradient(145deg,#111222,#0c1421)}
+.admin-login-card .field-label{display:block;margin:13px 0 7px;color:#d9d8ee;font-size:12px}
+.admin-login-card .field{width:100%;min-height:47px}
+.admin-password-wrap{position:relative;display:flex;align-items:center}
+.admin-password-wrap .field{padding-inline-end:88px}
+.admin-password-toggle{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);border:1px solid #48416e;border-radius:8px;background:#201c39;color:#c9c0ff;padding:7px 10px;font-size:11px;cursor:pointer}
+.admin-password-toggle:hover{border-color:#8f7cf4;background:#29214a}
+.admin-login-card #adminLoginSubmit{margin-top:20px;min-height:48px}
+.admin-login-card #adminLoginStatus{min-height:20px;margin-top:12px}
+.admin-login-note{margin:12px 0 0;color:#8290a9;font-size:10px;line-height:1.8}
