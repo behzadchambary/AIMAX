@@ -439,7 +439,7 @@ def admin_module_visit():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
     data=request.get_json(silent=True) or {}
     section=str(data.get("section","")).strip()
-    allowed={"dashboard","users","roles","admins","tools","tool_settings","ai_assistants","models","api","providers","generation","projects","files","marketplace","product_approvals","sellers","buyers","orders","payments","settlements","subscriptions","credits","transactions","discounts","support","support_ai","notifications","content","templates","academy","creator_profiles","analytics","financial_reports","security","events","sessions","general_settings","languages","infrastructure","backups","versions","errors","queue","limits","qa","messaging","releases","audit_logs"}
+    allowed={"dashboard","users","roles","admins","tools","tool_settings","ai_assistants","models","api","providers","generation","projects","files","marketplace","product_approvals","sellers","buyers","orders","payments","settlements","subscriptions","credits","transactions","discounts","support","support_ai","notifications","content","templates","academy","creator_profiles","analytics","financial_reports","security","events","sessions","general_settings","languages","infrastructure","backups","versions","errors","queue","limits","qa","messaging","releases","audit_logs","privacy","device_storage","consent_management","data_access","data_retention","admin_permissions","system_health"}
     if section not in allowed: return fail("بخش مدیریتی معتبر نیست.")
     log_activity("admin_module_opened",{"section":section})
     db.session.commit()
