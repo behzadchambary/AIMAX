@@ -484,7 +484,7 @@ def review_product(product_id):
 def admin_users():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
     query=str(request.args.get("q","")).strip()[:200]
-    rows=User.query
+    rows=User.query.filter(User.role.notin_(("owner","admin")))
     if query:
         pattern="%"+query.lower()+"%"
         filters=[func.lower(User.email).like(pattern),func.lower(User.display_name).like(pattern)]
