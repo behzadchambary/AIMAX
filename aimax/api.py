@@ -226,7 +226,7 @@ def save_appearance_preferences():
     icons=data.get("tool_icons",{})
     if not isinstance(icons,dict) or len(icons)>40: return fail("تنظیمات آیکون‌ها معتبر نیست.")
     clean={}
-    allowed={item.get("id") for item in TOOLS if isinstance(item,dict)}
+    allowed={item.get("id") for item in TOOLS if isinstance(item,dict)}|{"chat"}
     for tool_id,value in icons.items():
         key=str(tool_id)[:48]
         if key not in allowed: return fail("شناسه ابزار معتبر نیست.")
