@@ -436,14 +436,6 @@ def admin_required():
         return bool(owner_email) and email==owner_email
     return current_user.role=="admin" and (email in admin_emails or (bool(owner_email) and email==owner_email))
 
-@api.before_request
-def enforce_disabled_account():
-    if current_user.is_authenticated and current_user.role not in ("owner","admin"):
-        disabled=SystemSetting.query.filter_by(key=f"user_disabled:{current_user.id}").first()
-        if disabled and disabled.value=="true":
-            logout_user()
-            return fail("این حساب توسط مدیریت غیرفعال شده است. برای پیگیری با پشتیبانی تماس بگیرید.",403,"account_disabled")
-
 @api.post("/admin/module-visit")
 @login_required
 def admin_module_visit():
