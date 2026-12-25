@@ -178,3 +178,35 @@ html[dir=rtl] .tool-card{text-align:right}
 .admin-login-card #adminLoginSubmit{margin-top:20px;min-height:48px}
 .admin-login-card #adminLoginStatus{min-height:20px;margin-top:12px}
 .admin-login-note{margin:12px 0 0;color:#8290a9;font-size:10px;line-height:1.8}
+
+/* AIMAX admin navigation: 55 square modules, three per row */
+.admin-menu-tools{margin:14px 0}
+.admin-search{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #39335e;border-radius:13px;background:#111426;color:#a99aff}
+.admin-search .field{flex:1;min-width:0;border:0;background:transparent;box-shadow:none}
+.admin-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.admin-module-card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-width:0;aspect-ratio:1/1;padding:10px;border:1px solid #343052;border-radius:15px;background:linear-gradient(145deg,#151426,#0d1728);color:#f0edff;cursor:pointer;text-align:center;transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.admin-module-card:hover{transform:translateY(-2px);border-color:#6b60b1;background:linear-gradient(145deg,#201b3e,#10253a)}
+.admin-module-card .admin-module-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#211d3c;color:#8fcfff;font-size:25px}
+.admin-module-card:nth-child(3n+2) .admin-module-icon{color:#b4a1ff}
+.admin-module-card .admin-module-label{font-size:clamp(10px,1.3vw,13px);line-height:1.55;font-weight:650;overflow-wrap:anywhere}
+.admin-module-card small{position:absolute;inset-block-start:8px;inset-inline-start:9px;color:#77718f;font-size:9px}
+.admin-assistant-card{border-color:#7664c4;background:linear-gradient(145deg,#25204a,#102b42);box-shadow:0 8px 26px #05061180}
+.admin-assistant-card .admin-module-icon{width:48px;height:48px;background:#342b62;color:#d0c4ff;font-size:28px}
+.admin-section-page{max-width:1100px;margin:0 auto;display:grid;gap:16px}
+.admin-section-head{padding:18px;border:1px solid #343052;border-radius:16px;background:linear-gradient(145deg,#111426,#101b2b)}
+.admin-section-title{display:flex;align-items:center;gap:14px;margin-top:18px}
+.admin-section-title h1{margin:0 0 5px}
+.admin-section-title p{margin:0;color:var(--muted);font-size:12px}
+.admin-section-title .admin-module-icon{display:grid;place-items:center;width:50px;height:50px;border-radius:14px;background:#211d3c;color:#a99aff;font-size:28px}
+.admin-chat-page{min-height:70vh}
+.admin-chat-head{background:linear-gradient(145deg,#15142b,#102338);border-color:#55458d}
+.admin-chat-thread{min-height:300px;max-height:52vh;overflow-y:auto;align-content:start}
+.admin-chat-message{max-width:88%;padding:13px 15px;border:1px solid #353052;border-radius:14px;background:#17172b;color:#eeeaff}
+.admin-chat-message p{margin:7px 0 0;line-height:1.9;white-space:normal}
+.admin-chat-message.from-admin{justify-self:end;background:#10283a;border-color:#245779}
+.admin-chat-message.from-assistant{justify-self:start}
+.admin-chat-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.admin-chat-compose textarea{width:100%}
+.admin-chat-thread:empty:after{content:"گفت‌وگو را با نوشتن پیام آغاز کن.";color:#aaa6c5}
+.admin-module-card[hidden]{display:none}
+@media(max-width:520px){.admin-module-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.admin-module-card{padding:6px;border-radius:11px;gap:7px}.admin-module-card .admin-module-icon{width:34px;height:34px;font-size:21px}.admin-module-card .admin-module-label{font-size:10px}.admin-chat-message{max-width:96%}}
