@@ -425,7 +425,7 @@ def admin_required():
     admin_emails={x.strip().lower() for x in os.getenv("AIMAX_ADMIN_EMAILS","").split(",") if x.strip()}
     if current_user.role=="owner":
         return bool(owner_email) and email==owner_email
-    return current_user.role=="admin" and email in admin_emails
+    return current_user.role=="admin" and (email in admin_emails or (bool(owner_email) and email==owner_email))
 
 @api.post("/admin/module-visit")
 @login_required
