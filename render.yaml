@@ -16,6 +16,8 @@ services:
         fromDatabase:
           name: aimax-db
           property: connectionString
+      - key: AIMAX_SMS_GATEWAY_TOKEN
+        sync: false
       - key: AIMAX_OWNER_EMAIL
         sync: false
       - key: AIMAX_OWNER_BOOTSTRAP_PASSWORD
