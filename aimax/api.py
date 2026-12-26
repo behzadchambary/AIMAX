@@ -150,13 +150,15 @@ def sms_gateway_claim():
     for row in rows:
         try: job=json.loads(row.value or "{}")
         except (ValueError,TypeError): continue
-        if job.get("status") not in ("queued","retry"): continue
+        if job.get("status") not in ("queued","retry","sending"): continue
         if int(job.get("expires_at",0))<=now:
-            job["status"]="expired"; row.value=json.dumps(job); continue
+            job["status"]="expired"; job["text"]=""; job.pop("to",None); row.value=json.dumps(job); continue
         target=job.get("target","phone")
-        # If the phone companion has not claimed the job within 45 seconds,
-        # allow the independent GSM modem to take over.
-        if device_type=="modem" and target=="phone" and now-int(job.get("created_at",now))>=45:
+        # A modem may take over if the phone has not claimed the job, or if
+        # its in-flight send has become stale without a result callback.
+        phone_wait_expired = target=="phone" and now-int(job.get("created_at",now))>=45
+        phone_claim_stale = job.get("status")=="sending" and job.get("claimed_by")=="phone" and now-int(job.get("claimed_at",now))>=45
+        if device_type=="modem" and (phone_wait_expired or phone_claim_stale):
             target="modem"; job["target"]="modem"
             job["status"]="retry"
         if target!=device_type: continue
@@ -185,13 +187,14 @@ def sms_gateway_result():
     now=int(time.time())
     if status=="sent":
         job["status"]="sent"; job["sent_at"]=now
+        job["text"]=""; job.pop("to",None)
         # The OTP remains valid only until its original expiry and can be verified once.
     else:
         job["last_error"]=str(data.get("error","send_failed"))[:80]
         if job.get("claimed_by")=="phone" and int(job.get("expires_at",0))>now:
             job["status"]="retry"; job["target"]="modem"
         else:
-            job["status"]="failed"
+            job["status"]="failed"; job["text"]=""; job.pop("to",None)
     row.value=json.dumps(job,ensure_ascii=False)
     db.session.commit()
     return jsonify({"ok":True,"status":job["status"]})
