@@ -126,17 +126,88 @@ def _phone_hash(phone):
     secret=str(current_app.config.get("SECRET_KEY","")).encode()
     return hmac.new(secret,phone.encode(),hashlib.sha256).hexdigest()
 
+def _sms_gateway_authorized():
+    expected=os.getenv("AIMAX_SMS_GATEWAY_TOKEN","").strip()
+    supplied=request.headers.get("Authorization","")
+    supplied=supplied[7:].strip() if supplied.lower().startswith("bearer ") else ""
+    return bool(expected and supplied and hmac.compare_digest(expected,supplied))
+
+def _sms_gateway_queue_key(job_id):
+    return "sms_queue:"+str(job_id)
+
+@api.post("/sms-gateway/claim")
+def sms_gateway_claim():
+    if not _sms_gateway_authorized():
+        return fail("دسترسی دستگاه ارسال پیامک مجاز نیست.",401,"gateway_unauthorized")
+    data=request.get_json(silent=True) or {}
+    device_type=str(data.get("device_type","")).strip().lower()
+    if device_type not in ("phone","modem"):
+        return fail("نوع دستگاه باید phone یا modem باشد.")
+    now=int(time.time())
+    rows=SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).order_by(SystemSetting.key.asc()).all()
+    for row in rows:
+        try: job=json.loads(row.value or "{}")
+        except (ValueError,TypeError): continue
+        if job.get("status") not in ("queued","retry"): continue
+        if int(job.get("expires_at",0))<=now:
+            job["status"]="expired"; row.value=json.dumps(job); continue
+        target=job.get("target","phone")
+        if target!=device_type: continue
+        job["status"]="sending"; job["claimed_by"]=device_type; job["claimed_at"]=now
+        job["attempts"]=int(job.get("attempts",0))+1
+        row.value=json.dumps(job,ensure_ascii=False)
+        db.session.commit()
+        return jsonify({"ok":True,"job":{"id":row.key.split(":",1)[1],"to":job["to"],"text":job["text"],"expires_at":job["expires_at"]}})
+    db.session.commit()
+    return jsonify({"ok":True,"job":None})
+
+@api.post("/sms-gateway/result")
+def sms_gateway_result():
+    if not _sms_gateway_authorized():
+        return fail("دسترسی دستگاه ارسال پیامک مجاز نیست.",401,"gateway_unauthorized")
+    data=request.get_json(silent=True) or {}
+    job_id=str(data.get("job_id","")).strip()
+    status=str(data.get("status","")).strip().lower()
+    if not re.fullmatch(r"[a-f0-9-]{16,64}",job_id) or status not in ("sent","failed"):
+        return fail("گزارش وضعیت پیامک معتبر نیست.")
+    row=SystemSetting.query.filter_by(key=_sms_gateway_queue_key(job_id)).first()
+    if not row: return fail("درخواست پیامک پیدا نشد.",404,"sms_job_not_found")
+    try: job=json.loads(row.value or "{}")
+    except (ValueError,TypeError): return fail("اطلاعات درخواست پیامک خراب است.",409,"sms_job_invalid")
+    if job.get("status")!="sending": return fail("این درخواست قبلاً تعیین تکلیف شده است.",409,"sms_job_already_processed")
+    now=int(time.time())
+    if status=="sent":
+        job["status"]="sent"; job["sent_at"]=now
+        # The OTP remains valid only until its original expiry and can be verified once.
+    else:
+        job["last_error"]=str(data.get("error","send_failed"))[:80]
+        if job.get("claimed_by")=="phone" and int(job.get("expires_at",0))>now:
+            job["status"]="retry"; job["target"]="modem"
+        else:
+            job["status"]="failed"
+    row.value=json.dumps(job,ensure_ascii=False)
+    db.session.commit()
+    return jsonify({"ok":True,"status":job["status"]})
+
+@api.get("/sms-gateway/status")
+def sms_gateway_status():
+    if not _sms_gateway_authorized():
+        return fail("دسترسی دستگاه ارسال پیامک مجاز نیست.",401,"gateway_unauthorized")
+    now=int(time.time()); counts={"queued":0,"sending":0,"sent":0,"failed":0,"expired":0}
+    for row in SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).all():
+        try: job=json.loads(row.value or "{}")
+        except (ValueError,TypeError): continue
+        status=job.get("status","")
+        if status in counts: counts[status]+=1
+        if status in ("queued","retry","sending") and int(job.get("expires_at",0))<=now: counts["expired"]+=1
+    return jsonify({"ok":True,"primary":"phone","fallback":"modem","counts":counts})
+
 @api.post("/auth/phone/send")
 def send_phone_code():
     data=request.get_json(silent=True) or {}
     phone=str(data.get("phone","")).strip()
     if not re.fullmatch(r"\+[1-9][0-9]{7,14}",phone):
         return fail("شماره را با کد کشور و به قالب بین‌المللی وارد کن؛ نمونه: +4915112345678")
-    account=os.getenv("AIMAX_TWILIO_ACCOUNT_SID","").strip()
-    token=os.getenv("AIMAX_TWILIO_AUTH_TOKEN","").strip()
-    service=os.getenv("AIMAX_TWILIO_VERIFY_SERVICE_SID","").strip()
-    if not (account and token and service):
-        return fail("ارسال پیامک هنوز فعال نشده است؛ مدیر باید سرویس پیامک Twilio Verify را در تنظیمات امن سرور متصل کند.",503,"sms_provider_not_configured")
     key="phone_otp_rate:"+_phone_hash(phone)
     now=int(time.time())
     rate=SystemSetting.query.filter_by(key=key).first()
@@ -145,20 +216,22 @@ def send_phone_code():
     history=[x for x in history if now-x<3600]
     if history and now-history[-1]<60: return fail("برای دریافت کد جدید کمی صبر کن.",429,"otp_rate_limited")
     if len(history)>=5: return fail("سقف درخواست کد برای این شماره در یک ساعت پر شده است.",429,"otp_rate_limited")
-    history.append(now)
-    if not rate: db.session.add(SystemSetting(key=key,value=json.dumps(history)))
-    else: rate.value=json.dumps(history)
+    if not os.getenv("AIMAX_SMS_GATEWAY_TOKEN","").strip():
+        return fail("درگاه پیامک AIMAX هنوز در سرور پیکربندی نشده است.",503,"sms_gateway_not_configured")
+    code=f"{secrets.randbelow(1000000):06d}"
+    digest=_phone_hash(phone)
+    otp_key="phone_otp:"+digest
+    otp_row=SystemSetting.query.filter_by(key=otp_key).first()
+    otp_record={"code_hash":hmac.new(str(current_app.config.get("SECRET_KEY","")).encode(),(phone+":"+code).encode(),hashlib.sha256).hexdigest(),"expires_at":now+300,"attempts":0,"consumed":False}
+    if not rate: db.session.add(SystemSetting(key=key,value=json.dumps(history+[now])))
+    else: rate.value=json.dumps(history+[now])
+    if not otp_row: db.session.add(SystemSetting(key=otp_key,value=json.dumps(otp_record)))
+    else: otp_row.value=json.dumps(otp_record)
+    job_id=str(uuid.uuid4())
+    job={"to":phone,"text":f"کد ورود AIMAX: {code}","status":"queued","target":"phone","created_at":now,"expires_at":now+180,"attempts":0}
+    db.session.add(SystemSetting(key=_sms_gateway_queue_key(job_id),value=json.dumps(job,ensure_ascii=False)))
     db.session.commit()
-    try:
-        response=requests.post(f"https://verify.twilio.com/v2/Services/{service}/Verifications",data={"To":phone,"Channel":"sms"},auth=(account,token),timeout=12)
-        payload=response.json() if response.content else {}
-        if response.status_code not in (200,201):
-            current_app.logger.warning("SMS verification request failed: status=%s",response.status_code)
-            return fail("ارسال کد پیامکی ناموفق بود. شماره و تنظیمات سرویس پیامک را بررسی کن.",502,"sms_send_failed")
-        return jsonify({"ok":True,"message":"کد تأیید ارسال شد.","status":payload.get("status","pending")})
-    except requests.RequestException:
-        current_app.logger.exception("SMS provider request failed")
-        return fail("ارتباط با سرویس پیامک برقرار نشد؛ دوباره تلاش کن.",502,"sms_provider_unavailable")
+    return jsonify({"ok":True,"message":"درخواست ارسال کد ثبت شد؛ در انتظار ارسال از گوشی متصل.","delivery":"queued","job_id":job_id})
 
 @api.post("/auth/phone/verify")
 def verify_phone_code():
@@ -166,21 +239,25 @@ def verify_phone_code():
     phone=str(data.get("phone","")).strip()
     code=str(data.get("code","")).strip()
     name=str(data.get("name","")).strip()[:80]
-    if not re.fullmatch(r"\+[1-9][0-9]{7,14}",phone) or not re.fullmatch(r"[0-9]{4,10}",code):
+    if not re.fullmatch(r"\+[1-9][0-9]{7,14}",phone) or not re.fullmatch(r"[0-9]{6}",code):
         return fail("شماره موبایل یا کد تأیید معتبر نیست.")
-    account=os.getenv("AIMAX_TWILIO_ACCOUNT_SID","").strip()
-    token=os.getenv("AIMAX_TWILIO_AUTH_TOKEN","").strip()
-    service=os.getenv("AIMAX_TWILIO_VERIFY_SERVICE_SID","").strip()
-    if not (account and token and service): return fail("سرویس پیامک هنوز در سرور متصل نشده است.",503,"sms_provider_not_configured")
-    try:
-        response=requests.post(f"https://verify.twilio.com/v2/Services/{service}/VerificationCheck",data={"To":phone,"Code":code},auth=(account,token),timeout=12)
-        payload=response.json() if response.content else {}
-        if response.status_code!=200 or payload.get("status")!="approved":
-            return fail("کد تأیید نادرست یا منقضی شده است.",401,"invalid_otp")
-    except requests.RequestException:
-        current_app.logger.exception("SMS verification check failed")
-        return fail("بررسی کد با سرویس پیامک انجام نشد؛ دوباره تلاش کن.",502,"sms_provider_unavailable")
     digest=_phone_hash(phone)
+    otp_key="phone_otp:"+digest
+    otp_row=SystemSetting.query.filter_by(key=otp_key).with_for_update().first()
+    if not otp_row:
+        return fail("ابتدا کد ورود جدید درخواست کن.",401,"otp_not_found")
+    try: otp=json.loads(otp_row.value or "{}")
+    except (ValueError,TypeError): otp={}
+    now=int(time.time())
+    expected=hmac.new(str(current_app.config.get("SECRET_KEY","")).encode(),(phone+":"+code).encode(),hashlib.sha256).hexdigest()
+    if otp.get("consumed") or int(otp.get("expires_at",0))<now:
+        return fail("کد تأیید منقضی شده است؛ کد تازه درخواست کن.",401,"otp_expired")
+    if int(otp.get("attempts",0))>=5:
+        return fail("تعداد تلاش‌های مجاز تمام شده است؛ کد تازه درخواست کن.",429,"otp_attempts_exceeded")
+    if not hmac.compare_digest(str(otp.get("code_hash","")),expected):
+        otp["attempts"]=int(otp.get("attempts",0))+1; otp_row.value=json.dumps(otp); db.session.commit()
+        return fail("کد تأیید نادرست است.",401,"invalid_otp")
+    otp["consumed"]=True; otp["consumed_at"]=now; otp_row.value=json.dumps(otp)
     mapping=SystemSetting.query.filter_by(key="phone_map:"+digest).first()
     user=db.session.get(User,int(mapping.value)) if mapping and mapping.value.isdigit() else None
     if current_user.is_authenticated:
@@ -192,10 +269,8 @@ def verify_phone_code():
         if user is None:
             user=User(email=synthetic_email,display_name=name or ("کاربر "+phone[-4:]))
             user.set_password(secrets.token_urlsafe(48))
-            db.session.add(user);db.session.flush()
+            db.session.add(user); db.session.flush()
             db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
-    if mapping is None: db.session.add(SystemSetting(key="phone_map:"+digest,value=str(user.id)))
-    else: mapping.value=str(user.id)
     if mapping is None: db.session.add(SystemSetting(key="phone_map:"+digest,value=str(user.id)))
     else: mapping.value=str(user.id)
     disabled=SystemSetting.query.filter_by(key=f"user_disabled:{user.id}").first()
@@ -206,10 +281,12 @@ def verify_phone_code():
     if not phone_row: db.session.add(SystemSetting(key=f"user_phone:{user.id}",value=phone))
     else: phone_row.value=phone
     if name and user.display_name.startswith("کاربر "): user.display_name=name
-    login_user(user,remember=True,fresh=True)
+    session.clear()
+    login_user(user,remember=False,fresh=True)
+    session.permanent=True
     log_activity("phone_verified_login",{"phone_hash":digest[:16]})
     db.session.commit()
-    return jsonify({"ok":True,"user":user.public(),"remember_days":30})
+    return jsonify({"ok":True,"user":user.public(),"session_hours":12})
 
 @api.get("/appearance/preferences")
 @login_required
