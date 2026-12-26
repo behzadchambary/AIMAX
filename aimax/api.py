@@ -178,7 +178,7 @@ def update_admin_sms_gateway_config():
     values={"primary_device":primary}
     for field in ("phone_number","modem_number"):
         number=str(data.get(field,"")).strip()
-        if number and not re.fullmatch(r"\\+[1-9][0-9]{7,14}",number):
+        if number and not re.fullmatch(r"\+[1-9][0-9]{7,14}",number):
             return fail("شماره سیم‌کارت باید با کد کشور و قالب بین‌المللی باشد.")
         values[field]=number
     for key,value in values.items():
