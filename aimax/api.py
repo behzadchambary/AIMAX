@@ -58,7 +58,8 @@ def register():
     db.session.add(user); db.session.flush()
     db.session.add(LedgerEntry(user_id=user.id,kind="welcome_credit",amount=100,reference=f"welcome-{user.id}"))
     log_activity("account_registered",{"email":email})
-    db.session.commit(); login_user(user)
+    session.clear(); login_user(user,remember=False,fresh=True); session.permanent=True
+    db.session.commit()
     return jsonify({"ok":True,"user":user.public()}),201
 
 @api.post("/auth/login")
@@ -80,7 +81,8 @@ def login():
     if owner_bootstrap_login:
         user.role="owner"
         user.set_password(password)
-    login_user(user, remember=True); log_activity("login"); db.session.commit()
+    session.clear(); login_user(user, remember=False, fresh=True); session.permanent=True
+    log_activity("login"); db.session.commit()
     return jsonify({"ok":True,"user":user.public()})
 
 @api.post("/admin/login")
@@ -152,6 +154,11 @@ def sms_gateway_claim():
         if int(job.get("expires_at",0))<=now:
             job["status"]="expired"; row.value=json.dumps(job); continue
         target=job.get("target","phone")
+        # If the phone companion has not claimed the job within 45 seconds,
+        # allow the independent GSM modem to take over.
+        if device_type=="modem" and target=="phone" and now-int(job.get("created_at",now))>=45:
+            target="modem"; job["target"]="modem"
+            job["status"]="retry"
         if target!=device_type: continue
         job["status"]="sending"; job["claimed_by"]=device_type; job["claimed_at"]=now
         job["attempts"]=int(job.get("attempts",0))+1
