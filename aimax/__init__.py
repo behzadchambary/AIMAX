@@ -33,6 +33,8 @@ def create_app(test_config=None):
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         WTF_CSRF_TIME_LIMIT=None,
         SESSION_COOKIE_HTTPONLY=True,
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+        SESSION_REFRESH_EACH_REQUEST=False,
         REMEMBER_COOKIE_DURATION=timedelta(days=30),
         REMEMBER_COOKIE_HTTPONLY=True,
         REMEMBER_COOKIE_SAMESITE="Lax",
@@ -50,6 +52,8 @@ def create_app(test_config=None):
     def unauthorized():
         return jsonify({"ok":False,"error":"authentication_required","message":"برای ادامه وارد حساب کاربری شوید."}), 401
     app.register_blueprint(api)
+    for gateway_endpoint in ("api.sms_gateway_claim", "api.sms_gateway_result", "api.sms_gateway_status"):
+        csrf.exempt(app.view_functions[gateway_endpoint])
     # The scheduled backup runner authenticates with a dedicated bearer secret.
     if "api.internal_backup_run" in app.view_functions:
         csrf.exempt(app.view_functions["api.internal_backup_run"])
