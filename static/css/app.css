@@ -271,3 +271,19 @@ body{background:radial-gradient(ellipse at 75% -15%,color-mix(in srgb,var(--them
 html[data-tool-card-size="compact"] .tool-card,html[data-tool-card-size="compact"] .appearance-preview-card{padding:9px}
 html[data-tool-card-size="spacious"] .tool-card,html[data-tool-card-size="spacious"] .appearance-preview-card{padding:22px}
 html[data-tool-card-size="comfortable"] .tool-card,html[data-tool-card-size="comfortable"] .appearance-preview-card{padding:15px}
+
+
+/* SMS gateway settings: isolated device cards and status summaries */
+.sms-device-grid,.sms-active-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:16px 0}
+.sms-device-card{aspect-ratio:1/1;min-height:150px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:10px;padding:18px;text-align:start;border:1px solid #438bc0;border-radius:16px;background:linear-gradient(145deg,#101a2c,#17132b);color:#f3f7ff;box-shadow:inset 0 0 20px #8b5cf615;cursor:pointer}
+.sms-device-card:hover{border-color:#8b5cf6;box-shadow:0 0 18px #00bfff22}
+.sms-device-card small,.sms-active-card small{color:#aebbd0;line-height:1.7}
+.sms-device-card>span:last-child{color:#67d8ff;font-size:12px}
+.sms-device-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:13px;background:#102d45;color:#80dcff;font-size:28px}
+.sms-active-card{display:grid;gap:8px;padding:13px;border:1px solid #2d4965;border-radius:12px;background:#0b1424;min-width:0}
+.sms-active-card strong{overflow-wrap:anywhere;color:#dceeff;font-size:14px}
+.sms-state{display:inline-flex;width:max-content;padding:4px 9px;border-radius:20px;font-size:11px}
+.sms-state.online{color:#8df0c4;background:#124332}
+.sms-state.offline{color:#ffc58c;background:#49301d}
+.sms-device-summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0;padding:12px;border:1px solid #29445f;border-radius:12px;background:#0b1424;color:#d5e7f6}
+@media(max-width:520px){.sms-device-grid,.sms-active-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sms-device-card{padding:12px;min-height:135px}.sms-active-card{padding:10px}.sms-active-card strong{font-size:12px}}
