@@ -422,6 +422,27 @@ def save_appearance_preferences():
     db.session.commit()
     return jsonify({"ok":True,"preferences":{"tool_icons":clean}})
 
+@api.post("/auth/change-password")
+@login_required
+def change_password():
+    data=request.get_json(silent=True) or {}
+    current=str(data.get("current_password",""))
+    new=str(data.get("new_password",""))
+    confirm=str(data.get("confirm_password",""))
+    if not current_user.check_password(current):
+        return fail("گذرواژه فعلی صحیح نیست.",403,"invalid_password")
+    if len(new)<10 or len(new)>128:
+        return fail("گذرواژه جدید باید بین ۱۰ تا ۱۲۸ نویسه باشد.")
+    if new!=confirm:
+        return fail("تکرار گذرواژه با گذرواژه جدید یکسان نیست.")
+    if new==current:
+        return fail("گذرواژه جدید باید با گذرواژه فعلی متفاوت باشد.")
+    current_user.set_password(new)
+    log_activity("password_changed")
+    db.session.commit()
+    return jsonify({"ok":True,"message":"گذرواژه با موفقیت تغییر کرد."})
+
+
 @api.post("/auth/logout")
 @login_required
 def logout():
