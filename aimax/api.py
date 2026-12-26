@@ -154,6 +154,42 @@ def _sms_gateway_authorized():
 def _sms_gateway_queue_key(job_id):
     return "sms_queue:"+str(job_id)
 
+def _sms_gateway_setting(key, default=""):
+    row=SystemSetting.query.filter_by(key="sms_gateway:"+key).first()
+    return row.value if row and row.value is not None else default
+
+@api.get("/admin/sms-gateway")
+@login_required
+def admin_sms_gateway_config():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    return jsonify({"ok":True,"config":{
+        "primary_device":_sms_gateway_setting("primary_device","phone"),
+        "phone_number":_sms_gateway_setting("phone_number",""),
+        "modem_number":_sms_gateway_setting("modem_number","")
+    }})
+
+@api.patch("/admin/sms-gateway")
+@login_required
+def update_admin_sms_gateway_config():
+    if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    data=request.get_json(silent=True) or {}
+    primary=str(data.get("primary_device","phone")).strip().lower()
+    if primary not in ("phone","modem"): return fail("دستگاه اصلی معتبر نیست.")
+    values={"primary_device":primary}
+    for field in ("phone_number","modem_number"):
+        number=str(data.get(field,"")).strip()
+        if number and not re.fullmatch(r"\\+[1-9][0-9]{7,14}",number):
+            return fail("شماره سیم‌کارت باید با کد کشور و قالب بین‌المللی باشد.")
+        values[field]=number
+    for key,value in values.items():
+        row=SystemSetting.query.filter_by(key="sms_gateway:"+key).first()
+        if not row: db.session.add(SystemSetting(key="sms_gateway:"+key,value=value))
+        else: row.value=value
+    log_activity("sms_gateway_config_updated",{"primary_device":primary,
+        "phone_number_set":bool(values["phone_number"]),"modem_number_set":bool(values["modem_number"])})
+    db.session.commit()
+    return jsonify({"ok":True,"config":values,"message":"تنظیمات درگاه پیامک ذخیره شد."})
+
 @api.post("/sms-gateway/claim")
 def sms_gateway_claim():
     if not _sms_gateway_authorized():
@@ -173,10 +209,10 @@ def sms_gateway_claim():
         target=job.get("target","phone")
         # A modem may take over if the phone has not claimed the job, or if
         # its in-flight send has become stale without a result callback.
-        phone_wait_expired = target=="phone" and now-int(job.get("created_at",now))>=45
-        phone_claim_stale = job.get("status")=="sending" and job.get("claimed_by")=="phone" and now-int(job.get("claimed_at",now))>=45
-        if device_type=="modem" and (phone_wait_expired or phone_claim_stale):
-            target="modem"; job["target"]="modem"
+        wait_expired = now-int(job.get("created_at",now))>=45
+        claim_stale = job.get("status")=="sending" and job.get("claimed_by")!=device_type and now-int(job.get("claimed_at",now))>=45
+        if device_type!=target and (wait_expired or claim_stale):
+            target=device_type; job["target"]=device_type
             job["status"]="retry"
         if target!=device_type: continue
         job["status"]="sending"; job["claimed_by"]=device_type; job["claimed_at"]=now
@@ -212,8 +248,8 @@ def sms_gateway_result():
         # The OTP remains valid only until its original expiry and can be verified once.
     else:
         job["last_error"]=str(data.get("error","send_failed"))[:80]
-        if job.get("claimed_by")=="phone" and int(job.get("expires_at",0))>now:
-            job["status"]="retry"; job["target"]="modem"
+        if int(job.get("expires_at",0))>now:
+            job["status"]="retry"; job["target"]="modem" if job.get("claimed_by")=="phone" else "phone"
         else:
             job["status"]="failed"; job.pop("payload_enc",None)
     row.value=json.dumps(job,ensure_ascii=False)
@@ -231,7 +267,10 @@ def sms_gateway_status():
         status=job.get("status","")
         if status in counts: counts[status]+=1
         if status in ("queued","retry","sending") and int(job.get("expires_at",0))<=now: counts["expired"]+=1
-    return jsonify({"ok":True,"primary":"phone","fallback":"modem","counts":counts})
+    return jsonify({"ok":True,"primary":_sms_gateway_setting("primary_device","phone"),
+        "phone_number":_sms_gateway_setting("phone_number",""),
+        "modem_number":_sms_gateway_setting("modem_number",""),
+        "fallback":"other_device","counts":counts})
 
 @api.post("/auth/phone/send")
 def send_phone_code():
@@ -259,7 +298,8 @@ def send_phone_code():
     if not otp_row: db.session.add(SystemSetting(key=otp_key,value=json.dumps(otp_record)))
     else: otp_row.value=json.dumps(otp_record)
     job_id=str(uuid.uuid4())
-    job={"payload_enc":_sms_queue_encrypt(phone,f"کد ورود AIMAX: {code}"),"status":"queued","target":"phone","created_at":now,"expires_at":now+180,"attempts":0}
+    primary=_sms_gateway_setting("primary_device","phone")
+    job={"payload_enc":_sms_queue_encrypt(phone,f"کد ورود AIMAX: {code}"),"status":"queued","target":primary,"created_at":now,"expires_at":now+180,"attempts":0}
     db.session.add(SystemSetting(key=_sms_gateway_queue_key(job_id),value=json.dumps(job,ensure_ascii=False)))
     db.session.commit()
     return jsonify({"ok":True,"message":"درخواست ارسال کد ثبت شد؛ در انتظار ارسال از گوشی متصل.","delivery":"queued","job_id":job_id})
