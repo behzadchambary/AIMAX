@@ -22,7 +22,7 @@ Run `python tools/aimax_gsm_modem_gateway.py`. The worker uses AT commands and U
 
 ## OTP security
 - Six-digit codes are generated server-side.
-- Only a keyed hash of the code is stored for verification.
+- A keyed hash of the code is stored for verification; the temporary SMS queue payload is encrypted at rest with a key derived from the server secret and is removed after delivery, failure or expiry.
 - Codes expire after five minutes, are single-use, and allow at most five verification attempts.
 - A new code is rate-limited to one request per minute and five requests per hour per phone.
 - The SMS queue item expires after three minutes and is not included in normal activity logs.
