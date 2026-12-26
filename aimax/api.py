@@ -163,7 +163,7 @@ def sms_gateway_claim():
     if device_type not in ("phone","modem"):
         return fail("نوع دستگاه باید phone یا modem باشد.")
     now=int(time.time())
-    rows=SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).order_by(SystemSetting.key.asc()).all()
+    rows=SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).order_by(SystemSetting.key.asc()).with_for_update(skip_locked=True).all()
     for row in rows:
         try: job=json.loads(row.value or "{}")
         except (ValueError,TypeError): continue
