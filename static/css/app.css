@@ -287,3 +287,12 @@ html[data-tool-card-size="comfortable"] .tool-card,html[data-tool-card-size="com
 .sms-state.offline{color:#ffc58c;background:#49301d}
 .sms-device-summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0;padding:12px;border:1px solid #29445f;border-radius:12px;background:#0b1424;color:#d5e7f6}
 @media(max-width:520px){.sms-device-grid,.sms-active-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sms-device-card{padding:12px;min-height:135px}.sms-active-card{padding:10px}.sms-active-card strong{font-size:12px}}
+
+
+/* User-facing account security subpages */
+.security-action{display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:start;color:inherit;cursor:pointer;min-height:180px}
+.security-action .info-icon{font-size:26px;width:52px;height:52px;display:grid;place-items:center;border:1px solid #356b8a;border-radius:14px;background:linear-gradient(145deg,#10263a,#21163f)}
+.security-action h2{margin:4px 0}
+.security-action p{color:var(--muted,#aebbd0);line-height:1.8}
+.security-action>span:last-child{color:#68d9ff;font-size:13px}
+#accountPasswordStatus,#secureLogoutStatus{display:block;min-height:24px;margin-top:12px;color:#83ddff}
