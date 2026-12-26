@@ -162,10 +162,24 @@ def _sms_gateway_setting(key, default=""):
 @login_required
 def admin_sms_gateway_config():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
+    now=int(time.time())
+    devices={}
+    for device in ("phone","modem"):
+        seen=int(_sms_gateway_setting(device+"_last_seen","0") or 0)
+        sent_today=0
+        for item in SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).all():
+            try: job=json.loads(item.value or "{}")
+            except (ValueError,TypeError): continue
+            if job.get("status")=="sent" and job.get("claimed_by")==device and int(job.get("sent_at",0))>=now-86400:
+                sent_today+=1
+        devices[device]={"number":_sms_gateway_setting(device+"_number",""),
+            "daily_limit":int(_sms_gateway_setting(device+"_daily_limit","100") or 100),
+            "sent_today":sent_today,"last_seen":seen,"connected":bool(seen and now-seen<=120)}
     return jsonify({"ok":True,"config":{
         "primary_device":_sms_gateway_setting("primary_device","phone"),
-        "phone_number":_sms_gateway_setting("phone_number",""),
-        "modem_number":_sms_gateway_setting("modem_number","")
+        "phone_number":devices["phone"]["number"],"modem_number":devices["modem"]["number"],
+        "phone_daily_limit":devices["phone"]["daily_limit"],"modem_daily_limit":devices["modem"]["daily_limit"],
+        "devices":devices
     }})
 
 @api.patch("/admin/sms-gateway")
@@ -177,10 +191,15 @@ def update_admin_sms_gateway_config():
     if primary not in ("phone","modem"): return fail("دستگاه اصلی معتبر نیست.")
     values={"primary_device":primary}
     for field in ("phone_number","modem_number"):
-        number=str(data.get(field,"")).strip()
+        number=str(data.get(field,_sms_gateway_setting(field,""))).strip()
         if number and not re.fullmatch(r"\+[1-9][0-9]{7,14}",number):
             return fail("شماره سیم‌کارت باید با کد کشور و قالب بین‌المللی باشد.")
         values[field]=number
+    for field in ("phone_daily_limit","modem_daily_limit"):
+        try: limit=int(data.get(field,_sms_gateway_setting(field,"100") or 100))
+        except (ValueError,TypeError): return fail("محدودیت روزانه باید عدد صحیح باشد.")
+        if limit<1 or limit>10000: return fail("محدودیت روزانه باید بین ۱ تا ۱۰۰۰۰ باشد.")
+        values[field]=str(limit)
     for key,value in values.items():
         row=SystemSetting.query.filter_by(key="sms_gateway:"+key).first()
         if not row: db.session.add(SystemSetting(key="sms_gateway:"+key,value=value))
@@ -199,6 +218,20 @@ def sms_gateway_claim():
     if device_type not in ("phone","modem"):
         return fail("نوع دستگاه باید phone یا modem باشد.")
     now=int(time.time())
+    seen_key="sms_gateway:"+device_type+"_last_seen"
+    seen_row=SystemSetting.query.filter_by(key=seen_key).first()
+    if not seen_row: db.session.add(SystemSetting(key=seen_key,value=str(now)))
+    else: seen_row.value=str(now)
+    daily_limit=int(_sms_gateway_setting(device_type+"_daily_limit","100") or 100)
+    sent_today=0
+    for item in SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).all():
+        try: sent_job=json.loads(item.value or "{}")
+        except (ValueError,TypeError): continue
+        if sent_job.get("status")=="sent" and sent_job.get("claimed_by")==device_type and int(sent_job.get("sent_at",0))>=now-86400:
+            sent_today+=1
+    if sent_today>=daily_limit:
+        db.session.commit()
+        return jsonify({"ok":True,"job":None,"limit_reached":True,"sent_today":sent_today,"daily_limit":daily_limit})
     rows=SystemSetting.query.filter(SystemSetting.key.like("sms_queue:%")).order_by(SystemSetting.key.asc()).with_for_update(skip_locked=True).all()
     for row in rows:
         try: job=json.loads(row.value or "{}")
