@@ -4,6 +4,8 @@ import hashlib
 import secrets
 import hmac
 import uuid
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from werkzeug.utils import secure_filename
 from datetime import timedelta, timezone
 from flask import Blueprint, request, jsonify, current_app, session
@@ -128,6 +130,21 @@ def _phone_hash(phone):
     secret=str(current_app.config.get("SECRET_KEY","")).encode()
     return hmac.new(secret,phone.encode(),hashlib.sha256).hexdigest()
 
+def _sms_queue_key_material():
+    secret=str(current_app.config.get("SECRET_KEY","")).encode()
+    return hashlib.sha256(secret+b"aimax-sms-queue-v1").digest()
+
+def _sms_queue_encrypt(phone,text):
+    nonce=secrets.token_bytes(12)
+    plain=json.dumps({"to":phone,"text":text},ensure_ascii=False).encode()
+    encrypted=AESGCM(_sms_queue_key_material()).encrypt(nonce,plain,b"aimax-sms-queue-v1")
+    return base64.urlsafe_b64encode(nonce+encrypted).decode()
+
+def _sms_queue_decrypt(payload):
+    raw=base64.urlsafe_b64decode(payload.encode())
+    plain=AESGCM(_sms_queue_key_material()).decrypt(raw[:12],raw[12:],b"aimax-sms-queue-v1")
+    return json.loads(plain.decode())
+
 def _sms_gateway_authorized():
     expected=os.getenv("AIMAX_SMS_GATEWAY_TOKEN","").strip()
     supplied=request.headers.get("Authorization","")
@@ -152,7 +169,7 @@ def sms_gateway_claim():
         except (ValueError,TypeError): continue
         if job.get("status") not in ("queued","retry","sending"): continue
         if int(job.get("expires_at",0))<=now:
-            job["status"]="expired"; job["text"]=""; job.pop("to",None); row.value=json.dumps(job); continue
+            job["status"]="expired"; job.pop("payload_enc",None); row.value=json.dumps(job); continue
         target=job.get("target","phone")
         # A modem may take over if the phone has not claimed the job, or if
         # its in-flight send has become stale without a result callback.
@@ -166,7 +183,11 @@ def sms_gateway_claim():
         job["attempts"]=int(job.get("attempts",0))+1
         row.value=json.dumps(job,ensure_ascii=False)
         db.session.commit()
-        return jsonify({"ok":True,"job":{"id":row.key.split(":",1)[1],"to":job["to"],"text":job["text"],"expires_at":job["expires_at"]}})
+        try: payload=_sms_queue_decrypt(job["payload_enc"])
+        except Exception:
+            job["status"]="failed"; job.pop("payload_enc",None); row.value=json.dumps(job); db.session.commit()
+            return fail("محتوای رمزگذاری‌شده پیامک قابل بازیابی نیست.",500,"sms_payload_unavailable")
+        return jsonify({"ok":True,"job":{"id":row.key.split(":",1)[1],"to":payload["to"],"text":payload["text"],"expires_at":job["expires_at"]}})
     db.session.commit()
     return jsonify({"ok":True,"job":None})
 
@@ -187,14 +208,14 @@ def sms_gateway_result():
     now=int(time.time())
     if status=="sent":
         job["status"]="sent"; job["sent_at"]=now
-        job["text"]=""; job.pop("to",None)
+        job.pop("payload_enc",None)
         # The OTP remains valid only until its original expiry and can be verified once.
     else:
         job["last_error"]=str(data.get("error","send_failed"))[:80]
         if job.get("claimed_by")=="phone" and int(job.get("expires_at",0))>now:
             job["status"]="retry"; job["target"]="modem"
         else:
-            job["status"]="failed"; job["text"]=""; job.pop("to",None)
+            job["status"]="failed"; job.pop("payload_enc",None)
     row.value=json.dumps(job,ensure_ascii=False)
     db.session.commit()
     return jsonify({"ok":True,"status":job["status"]})
@@ -238,7 +259,7 @@ def send_phone_code():
     if not otp_row: db.session.add(SystemSetting(key=otp_key,value=json.dumps(otp_record)))
     else: otp_row.value=json.dumps(otp_record)
     job_id=str(uuid.uuid4())
-    job={"to":phone,"text":f"کد ورود AIMAX: {code}","status":"queued","target":"phone","created_at":now,"expires_at":now+180,"attempts":0}
+    job={"payload_enc":_sms_queue_encrypt(phone,f"کد ورود AIMAX: {code}"),"status":"queued","target":"phone","created_at":now,"expires_at":now+180,"attempts":0}
     db.session.add(SystemSetting(key=_sms_gateway_queue_key(job_id),value=json.dumps(job,ensure_ascii=False)))
     db.session.commit()
     return jsonify({"ok":True,"message":"درخواست ارسال کد ثبت شد؛ در انتظار ارسال از گوشی متصل.","delivery":"queued","job_id":job_id})
