@@ -55,9 +55,9 @@ def modality_status() -> dict:
     dependencies = {
         "vision": ("torch", "transformers", "PIL"),
         "transcription": ("torch", "faster_whisper"),
-        "speech": ("torch", "transformers", "soundfile"),
+        "speech": ("piper", "onnxruntime", "numpy"),
         "image_generation": ("torch", "diffusers", "safetensors"),
-        "music_generation": ("torch", "transformers", "soundfile"),
+        "music_generation": ("torch", "stable_audio_3", "soundfile"),
     }
     status = {}
     for key, env_name in paths.items():
@@ -180,19 +180,33 @@ def synthesize_speech(text: str, voice: str = "") -> tuple[bytes, str, str]:
         raise ValueError("متن گفتار باید بین ۱ تا ۸۰۰۰ نویسه باشد.")
     path = _model_path("AIMAX_TITAN_TTS_MODEL_PATH")
     def loader(model_path):
-        from transformers import pipeline
-        return pipeline("text-to-audio", model=str(model_path), device=0 if _device() == "cuda" else -1, model_kwargs={"local_files_only": True})
-    generator = _load("tts", path, loader)
+        from piper import PiperVoice
+        if model_path.is_dir():
+            candidates = [model_path / "onnx" / "model.onnx", model_path / "model.onnx"]
+            model_file = next((item for item in candidates if item.is_file()), None)
+            if model_file is None:
+                model_file = next(iter(model_path.rglob("*.onnx")), None)
+            config_file = model_path / "config.json"
+        else:
+            model_file = model_path
+            config_file = Path(str(model_path) + ".json")
+        if model_file is None or not model_file.is_file() or not config_file.is_file():
+            raise LocalModalityNotConfigured("فایل مدل ONNX و config.json گفتار فارسی پیدا نشد.")
+        import onnxruntime
+        use_cuda = "CUDAExecutionProvider" in onnxruntime.get_available_providers()
+        return PiperVoice.load(str(model_file), config_path=str(config_file), use_cuda=use_cuda)
+    synthesizer = _load("tts", path, loader)
     try:
-        with _inference_lock("tts"):
-            result = generator(text)
-        import soundfile as sf
-        import numpy as np
+        speaker_id = int(voice) if str(voice).strip().isdigit() else 0
+        speaker_count = int(getattr(synthesizer.config, "num_speakers", 1))
+        if not 0 <= speaker_id < max(1, speaker_count):
+            speaker_id = 0
         buffer = io.BytesIO()
-        sf.write(buffer, np.asarray(result["audio"]).squeeze(), int(result["sampling_rate"]), format="WAV")
+        with _inference_lock("tts"), wave.open(buffer, "wb") as wav_file:
+            synthesizer.synthesize(text, wav_file, speaker_id=speaker_id)
         return buffer.getvalue(), "audio/wav", path.name
     except Exception as exc:
-        raise LocalModalityError("تولید گفتار با مدل محلی ناموفق بود.") from exc
+        raise LocalModalityError("تولید گفتار فارسی با مدل محلی ناموفق بود.") from exc
 
 
 def generate_image(prompt: str, size: str = "1024x1024") -> tuple[bytes, str, str]:
@@ -206,21 +220,26 @@ def generate_image(prompt: str, size: str = "1024x1024") -> tuple[bytes, str, st
     path = _model_path("AIMAX_TITAN_IMAGE_MODEL_PATH")
     def loader(model_path):
         import torch
-        from diffusers import AutoPipelineForText2Image
-        pipe = AutoPipelineForText2Image.from_pretrained(
+        from diffusers import DiffusionPipeline
+        pipe = DiffusionPipeline.from_pretrained(
             str(model_path), torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
             local_files_only=True, use_safetensors=True,
         )
         if torch.cuda.is_available():
-            pipe.to("cuda")
+            pipe.enable_model_cpu_offload()
         else:
-            pipe.enable_attention_slicing()
+            if hasattr(pipe, "enable_attention_slicing"):
+                pipe.enable_attention_slicing()
         return pipe
     pipe = _load("image_generation", path, loader)
     try:
         width, height = dimensions[size]
+        class_name = type(pipe).__name__.lower()
+        is_flux = "flux" in class_name
         with _inference_lock("image_generation"):
-            result = pipe(prompt=prompt, width=width, height=height, num_inference_steps=30)
+            result = pipe(prompt=prompt, width=width, height=height,
+                          num_inference_steps=4 if is_flux else 30,
+                          guidance_scale=0.0 if is_flux else 7.0)
         buffer = io.BytesIO()
         result.images[0].save(buffer, format="PNG")
         return buffer.getvalue(), "image/png", path.name
@@ -229,37 +248,29 @@ def generate_image(prompt: str, size: str = "1024x1024") -> tuple[bytes, str, st
 
 
 def generate_music(prompt: str, duration: int = 20, output_format: str = "wav") -> tuple[bytes, str, str]:
-    if not prompt or len(prompt) > 2000 or not 5 <= int(duration) <= 30:
+    if not prompt or len(prompt) > 2000 or not 5 <= int(duration) <= 120:
         raise ValueError("توضیحات یا مدت موسیقی معتبر نیست.")
     if output_format != "wav":
-        raise ValueError("خروجی فعلی موسیقی محلی فقط WAV است.")
-    path = _model_path("AIMAX_TITAN_MUSIC_MODEL_PATH")
-    def loader(model_path):
-        import torch
-        from transformers import AutoProcessor, MusicgenForConditionalGeneration
-        processor = AutoProcessor.from_pretrained(str(model_path), local_files_only=True, trust_remote_code=False)
-        model = MusicgenForConditionalGeneration.from_pretrained(
-            str(model_path), local_files_only=True, trust_remote_code=False,
-            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-        )
-        if torch.cuda.is_available():
-            model.to("cuda")
-        return processor, model
-    processor, model = _load("music_generation", path, loader)
+        raise ValueError("خروجی موسیقی محلی فعلاً WAV است.")
+    cache_root = _model_path("AIMAX_TITAN_MUSIC_MODEL_PATH")
+    def loader(_model_path):
+        # The Stable Audio 3 package resolves model artifacts from the local HF cache.
+        # Offline mode is forced before import so a cache miss can never trigger a download.
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        from stable_audio_3 import StableAudioModel
+        return StableAudioModel.from_pretrained("small-music", device=_device(), model_half=True)
+    model = _load("music_generation", cache_root, loader)
     try:
-        import torch
         import numpy as np
         import soundfile as sf
-        inputs = processor(text=[prompt], padding=True, return_tensors="pt")
-        device = next(model.parameters()).device
-        inputs = {k: v.to(device) if hasattr(v, "to") else v for k, v in inputs.items()}
-        max_tokens = min(1500, max(256, int(duration) * 50))
-        with _inference_lock("music_generation"), torch.inference_mode():
-            audio = model.generate(**inputs, max_new_tokens=max_tokens)
-        samples = audio[0, 0].detach().float().cpu().numpy()
-        sample_rate = int(getattr(model.config.audio_encoder, "sampling_rate", 32000))
+        with _inference_lock("music_generation"):
+            audio = model.generate(prompt=prompt, duration=int(duration), steps=50, cfg_scale=7.0)
+        samples = audio[0].detach().float().cpu().numpy().T
+        sample_rate = int(model.model.sample_rate)
         buffer = io.BytesIO()
         sf.write(buffer, np.asarray(samples), sample_rate, format="WAV")
-        return buffer.getvalue(), "audio/wav", path.name
+        return buffer.getvalue(), "audio/wav", "stable-audio-3-small-music"
     except Exception as exc:
-        raise LocalModalityError("تولید موسیقی با مدل محلی ناموفق بود.") from exc
+        raise LocalModalityError("تولید موسیقی با مدل محلی Stable Audio 3 ناموفق بود.") from exc
