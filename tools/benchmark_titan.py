@@ -31,7 +31,7 @@ def main():
     if not args.confirm_cost:
         parser.error("Pass --confirm-cost to authorize live model calls.")
     configured = provider_status()["providers"]
-    selected = [p for p in configured if not args.provider or p["id"] == args.provider]
+    selected = [p for p in configured if "text" in p["capabilities"] and (not args.provider or p["id"] == args.provider)]
     if not selected:
         parser.error("No matching configured TITAN provider was found.")
     cases_path = Path(__file__).resolve().parents[1] / "evals" / "titan" / "benchmark.jsonl"
