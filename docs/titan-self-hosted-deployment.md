@@ -75,12 +75,12 @@ Host prerequisites:
 Provision `.env.titan-gpu` from the example, put the reviewed model folders under `./models`, then build and start:
 
 ```bash
-docker compose -f compose.titan-gpu.yaml build
-docker compose -f compose.titan-gpu.yaml up -d
-docker compose -f compose.titan-gpu.yaml logs -f
+docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml build
+docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml up -d
+docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml logs -f
 ```
 
-The service binds to loopback on port 10000 by default; do not expose the Flask/Gunicorn admin surface directly to the public internet without a reverse proxy, TLS, firewall, authentication and rate limits. The Compose file requests all available GPUs and mounts model weights read-only. A single Gunicorn worker is intentional: it avoids loading a full copy of every large model in multiple worker processes. This first node is a single-host inference deployment, not a distributed GPU cluster.
+The service binds to loopback on port 10000 by default; do not expose the Flask/Gunicorn admin surface directly to the public internet without a reverse proxy, TLS, firewall, authentication and rate limits. The Compose file requests all available GPUs and mounts model weights read-only. A one-shot initialization container copies the Stable Audio cache into the writable persistent runtime volume; this avoids writing cache metadata beside read-only model weights. A single Gunicorn worker is intentional: it avoids loading a full copy of every large model in multiple worker processes. This first node is a single-host inference deployment, not a distributed GPU cluster.
 
 The normal `render.yaml` web service is a CPU web deployment and does not provision NVIDIA GPU hardware or model volumes. It cannot be treated as the completed GPU runtime. Use the included GPU host deployment for actual local inference, or separately provision a GPU-capable host and integrate it through a private network before switching production traffic. No paid GPU host has been created or billed by these repository changes.
 
