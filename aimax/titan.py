@@ -8,6 +8,7 @@ separate and are deliberately not invoked here.
 from __future__ import annotations
 
 import os
+import shutil
 from typing import Iterable, Mapping
 from .providers import chat_completion
 
@@ -108,11 +109,11 @@ def titan_status(config):
             "audio_input": bool(os.getenv("AIMAX_TITAN_TRANSCRIPTION_URL") and os.getenv("AIMAX_TITAN_TRANSCRIPTION_MODEL")),
             "audio_output": bool(os.getenv("AIMAX_TITAN_SPEECH_URL") and os.getenv("AIMAX_TITAN_SPEECH_MODEL")),
             "live_voice": bool(os.getenv("AIMAX_TITAN_REALTIME_URL") and os.getenv("AIMAX_TITAN_REALTIME_MODEL")),
-            "video_understanding": provider_ready and bool(os.getenv("FFMPEG_PATH") or os.getenv("PATH")),
+            "video_understanding": provider_ready and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
             "video_audio_understanding": False,
             "file_understanding": True,
-            "image_generation": bool(os.getenv("AIMAX_TITAN_IMAGE_URL") and os.getenv("AIMAX_TITAN_IMAGE_MODEL")),
-            "music_generation": bool(os.getenv("AIMAX_TITAN_MUSIC_URL") and os.getenv("AIMAX_TITAN_MUSIC_MODEL")),
+            "image_generation": False,
+            "music_generation": False,
             "file_creation": True
         },
         "note": (
