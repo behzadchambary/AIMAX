@@ -7,7 +7,7 @@ from flask_wtf.csrf import CSRFProtect
 from .extensions import db, migrate, login_manager
 from .models import User, SystemSetting
 from .api import api
-from .providers import provider_configured
+from .providers import provider_configured\nfrom .titan_local import local_model_configured
 
 csrf = CSRFProtect()
 
@@ -42,7 +42,7 @@ def create_app(test_config=None):
         REMEMBER_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production" or bool(os.getenv("RENDER")),
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production" or bool(os.getenv("RENDER")),
-        AI_PROVIDER_CONFIGURED=provider_configured("text"),
+        AI_PROVIDER_CONFIGURED=(local_model_configured() if os.getenv("AIMAX_TITAN_ENGINE", "hybrid").strip().lower() == "self_hosted" else provider_configured("text")),
         MAX_CONTENT_LENGTH=25*1024*1024,
     )
     if test_config:
@@ -71,7 +71,7 @@ def create_app(test_config=None):
         dialect=db.engine.dialect.name
         storage_configured=all(os.getenv(key) for key in ("AIMAX_S3_ENDPOINT_URL","AIMAX_S3_BUCKET","AIMAX_S3_ACCESS_KEY_ID","AIMAX_S3_SECRET_ACCESS_KEY"))
         status["object_storage"]="configured" if storage_configured else "not_configured"
-        status["ai_provider"]="configured" if app.config["AI_PROVIDER_CONFIGURED"] else "not_configured"
+        status["ai_provider"]="configured" if app.config["AI_PROVIDER_CONFIGURED"] else "not_configured"\n        status["ai_runtime"]="self_hosted" if os.getenv("AIMAX_TITAN_ENGINE", "hybrid").strip().lower() == "self_hosted" else "provider_compatibility"
         status["database_engine"]=dialect
         status["persistent_database_configured"]=dialect=="postgresql"
         return status
