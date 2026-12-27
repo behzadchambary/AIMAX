@@ -32,6 +32,12 @@ services:
         sync: false
       - key: AIMAX_TITAN_TIMEOUT_SECONDS
         value: "90"
+      - key: AIMAX_TITAN_PROVIDERS_JSON
+        sync: false
+      - key: AIMAX_TITAN_PROVIDER_RETRIES
+        value: "2"
+      - key: AIMAX_TITAN_MAX_OUTPUT_TOKENS
+        value: "4096"
       - key: AIMAX_TITAN_VISION_ENABLED
         value: "false"
       - key: AIMAX_TITAN_TRANSCRIPTION_URL
