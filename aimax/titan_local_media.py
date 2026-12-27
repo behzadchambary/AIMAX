@@ -14,10 +14,11 @@ import threading
 from pathlib import Path
 
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
+from .titan_gpu import gpu_inference_slot
 
 _lock = threading.RLock()
 _models = {}
-_inference_locks = {}
+
 
 
 class LocalModalityNotConfigured(LocalModelNotConfigured):
@@ -85,8 +86,7 @@ def modality_status() -> dict:
 
 
 def _inference_lock(key):
-    with _lock:
-        return _inference_locks.setdefault(key, threading.Lock())
+    return gpu_inference_slot()
 
 
 def _load(key, path, loader):
@@ -94,7 +94,8 @@ def _load(key, path, loader):
     with _lock:
         if cache_key not in _models:
             try:
-                _models[cache_key] = loader(path)
+                with gpu_inference_slot():
+                    _models[cache_key] = loader(path)
             except LocalModalityNotConfigured:
                 raise
             except Exception as exc:
