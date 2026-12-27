@@ -15,7 +15,7 @@ Production mode is `AIMAX_TITAN_ENGINE=self_hosted`. In this mode:
 - Vision, speech recognition, speech generation, image generation and music generation load model directories from local storage.
 - Video is processed locally with FFmpeg, local vision and local speech recognition.
 - No AI API key is read or sent. No remote inference endpoint is called.
-- The previous provider router is retained only for explicit legacy test/development compatibility; it is not the production runtime.
+- The external provider router has been removed from the TITAN code path and its module is no longer part of the application. No API-key fallback exists.
 
 Model artifact downloads are a separate provisioning operation. `tools/download_titan_models.py` downloads public model files without a token. Downloading weights is not remote inference. Review model licenses, acceptable use, model provenance and checksums before commercial use. Gated repositories are not supported by the no-token downloader.
 
