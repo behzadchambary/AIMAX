@@ -19,7 +19,7 @@ from .titan_local_media import (
 )
 
 MediaNotConfigured = LocalModalityNotConfigured
-MediaProviderError = LocalModalityError
+MediaInferenceError = LocalModalityError
 
 
 def extract_video_frames(data: bytes, filename: str, max_frames: int = 6) -> list[str]:
