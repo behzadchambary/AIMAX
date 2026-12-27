@@ -114,3 +114,14 @@ def test_provider_pool_can_target_a_specific_provider(monkeypatch):
     assert calls==["http://two.internal/v1/chat/completions"]
     with pytest.raises(ProviderNotConfigured):
         providers.chat_completion([{"role":"user","content":"test"}],provider_id="missing")
+
+
+def test_local_runtime_rejects_public_unauthenticated_endpoint(monkeypatch):
+    import json
+    import aimax.providers as providers
+    monkeypatch.setenv("AIMAX_TITAN_PROVIDERS_JSON", json.dumps([
+        {"id":"unsafe","base_url":"https://public-model.example/v1","model":"model","runtime":"local","capabilities":["text"]}
+    ]))
+    assert providers.provider_configured("text") is False
+    with pytest.raises(ProviderNotConfigured):
+        providers.chat_completion([{"role":"user","content":"hello"}])
