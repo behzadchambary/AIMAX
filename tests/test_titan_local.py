@@ -73,8 +73,8 @@ def test_self_hosted_status_hides_all_external_providers_and_modalities(monkeypa
     monkeypatch.setenv("AIMAX_TITAN_API_KEY", "must-not-be-used")
     status = titan_status({"AI_PROVIDER_CONFIGURED": True})
     assert status["architecture"] == "native_self_hosted_multimodal_runtime"
-    assert status["provider_routing"]["configured_count"] == 0
-    assert status["provider_routing"]["routing"] == "permanently_disabled"
+    assert status["external_ai_services_enabled"] is False
+    assert status["api_keys_required"] is False
     assert status["capabilities"]["text_reasoning"] is True
     assert status["capabilities"]["image_understanding"] is False
     assert status["capabilities"]["audio_input"] is False
