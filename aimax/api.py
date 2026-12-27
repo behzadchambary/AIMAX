@@ -870,10 +870,12 @@ def chat():
     knowledge=relevant_knowledge(message)
     if knowledge:
         messages.append({"role":"system","content":knowledge_context(knowledge)})
-    messages.append({"role":"user","content":message})
     previous=ChatMessage.query.filter(ChatMessage.conversation_id==conversation.id,ChatMessage.user_id==current_user.id,ChatMessage.id!=user_message.id).order_by(ChatMessage.created_at.desc()).limit(20).all()
+    # Chronological history must precede the current user turn for correct multi-turn reasoning.
     for item in reversed(previous):
-        messages.append({"role":item.role,"content":item.content[:6000]})
+        if item.role in ("user","assistant"):
+            messages.append({"role":item.role,"content":item.content[:6000]})
+    messages.append({"role":"user","content":message})
     try:
         answer,model=titan_completion(messages, mode="chat")
     except ProviderNotConfigured as exc:
