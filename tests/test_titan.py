@@ -1,3 +1,9 @@
+import pytest
+
+@pytest.fixture(autouse=True)
+def legacy_provider_mode_for_compatibility_tests(monkeypatch):
+    monkeypatch.setenv("AIMAX_TITAN_ENGINE", "hybrid")
+
 from aimax.titan import titan_completion, titan_status
 
 
