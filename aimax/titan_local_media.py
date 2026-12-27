@@ -12,15 +12,17 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .providers import ProviderNotConfigured, ProviderError
+
 _lock = threading.RLock()
 _models = {}
 
 
-class LocalModalityNotConfigured(RuntimeError):
+class LocalModalityNotConfigured(ProviderNotConfigured):
     pass
 
 
-class LocalModalityError(RuntimeError):
+class LocalModalityError(ProviderError):
     pass
 
 
