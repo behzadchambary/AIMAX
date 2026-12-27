@@ -105,7 +105,7 @@ def test_owner_role_does_not_authorize_wrong_render_email(client, monkeypatch):
     assert client.get("/api/admin/overview").status_code == 403
 
 
-def test_chat_requires_real_provider_and_does_not_fake_reply(client):
+def test_chat_requires_local_titan_model_and_does_not_fake_reply(client):
     assert register(client).status_code == 201
     response = client.post("/api/chat", json={
         "message": "سلام، می‌توانی کمکم کنی؟",
@@ -113,7 +113,7 @@ def test_chat_requires_real_provider_and_does_not_fake_reply(client):
         "language": "fa"
     })
     assert response.status_code == 503
-    assert response.get_json()["error"] == "provider_not_configured"
+    assert response.get_json()["error"] == "local_model_not_configured"
 
 
 def test_existing_owner_can_bootstrap_with_server_secret(client, monkeypatch):
