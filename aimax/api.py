@@ -979,7 +979,7 @@ def admin_module_visit():
 @login_required
 def admin_overview():
     if not admin_required(): return fail("دسترسی مدیر لازم است.",403,"forbidden")
-    return jsonify({"ok":True,"users":User.query.count(),"projects":Project.query.count(),"pending_products":Product.query.filter_by(status="pending").count(),"orders":Order.query.count(),"tools":len(TOOLS),"provider_configured":bool(current_app.config.get("AI_PROVIDER_CONFIGURED"))})
+    return jsonify({"ok":True,"users":User.query.count(),"projects":Project.query.count(),"pending_products":Product.query.filter_by(status="pending").count(),"orders":Order.query.count(),"tools":len(TOOLS),"titan_local_model_configured":bool(current_app.config.get("AIMAX_TITAN_LOCAL_MODEL_CONFIGURED"))})
 
 @api.get("/admin/products/pending")
 @login_required
@@ -1533,7 +1533,7 @@ def admin_assistant_chat():
             "pending_products":Product.query.filter_by(status="pending").count(),
             "orders":Order.query.count(),
             "tools":len(TOOLS),
-            "ai_provider_configured":bool(current_app.config.get("AI_PROVIDER_CONFIGURED")),
+            "titan_local_model_configured":bool(current_app.config.get("AIMAX_TITAN_LOCAL_MODEL_CONFIGURED")),
         }
     except Exception:
         db.session.rollback()
