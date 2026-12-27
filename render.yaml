@@ -32,6 +32,24 @@ services:
         sync: false
       - key: AIMAX_TITAN_TIMEOUT_SECONDS
         value: "90"
+      - key: AIMAX_TITAN_VISION_ENABLED
+        value: "false"
+      - key: AIMAX_TITAN_TRANSCRIPTION_URL
+        sync: false
+      - key: AIMAX_TITAN_TRANSCRIPTION_MODEL
+        sync: false
+      - key: AIMAX_TITAN_SPEECH_URL
+        sync: false
+      - key: AIMAX_TITAN_SPEECH_MODEL
+        sync: false
+      - key: AIMAX_TITAN_SPEECH_VOICE
+        value: alloy
+      - key: AIMAX_TITAN_REALTIME_URL
+        sync: false
+      - key: AIMAX_TITAN_REALTIME_MODEL
+        sync: false
+      - key: FFMPEG_PATH
+        sync: false
       - key: AIMAX_AI_BASE_URL
         sync: false
       - key: AIMAX_AI_API_KEY
