@@ -1,69 +1,82 @@
-# AIMAX TITAN — scalable multi-provider architecture
+# AIMAX TITAN — self-hosted AI core
 
-TITAN is the shared reasoning and orchestration layer for AIMAX. Specialist assistants add task-specific policies and knowledge while using the same reasoning gateway. Product execution engines remain separate and must report verified outputs.
+## Product rule
 
-## Provider pool
+The production target is a single AIMAX-owned AI runtime. AIMAX must not require third-party AI API keys or send prompts, files, audio, images, or video to external inference APIs. In strict mode, external provider routing and remote media adapters are disabled. The application reports an unavailable local model honestly; it never silently falls back to a paid API.
 
-Configure `AIMAX_TITAN_PROVIDERS_JSON` in Render Environment. The value is a JSON array with at most 12 providers. Example (replace hosts/models with endpoints you operate):
+The application code, model artifact, model-serving runtime, retrieval/index data, modality adapters, job orchestration and operational controls are separate modules of one AIMAX platform. They share the TITAN identity and policy boundary.
 
-```json
-[
-  {
-    "id": "self-hosted-primary",
-    "base_url": "http://titan-inference.internal:8000/v1",
-    "model": "your-instruct-model",
-    "runtime": "local",
-    "priority": 10,
-    "capabilities": ["text", "vision"],
-    "timeout_seconds": 90
-  },
-  {
-    "id": "cloud-fallback",
-    "base_url": "https://api.provider.example/v1",
-    "model": "your-compatible-model",
-    "runtime": "cloud",
-    "api_key_env": "AIMAX_CLOUD_FALLBACK_KEY",
-    "priority": 20,
-    "capabilities": ["text"],
-    "timeout_seconds": 75
-  }
-]
+## Implemented native text runtime
+
+`aimax/titan_local.py` provides native GGUF inference through `llama-cpp-python`:
+
+- Loads a GGUF file from an absolute path on storage controlled by AIMAX.
+- Keeps the model loaded in-process and reuses the runtime for later requests.
+- Supports bounded context, CPU threads, batch size and GPU offload settings.
+- Does not make outbound inference requests and does not read AI API keys.
+- Returns explicit configuration/runtime errors if the model, native runtime or hardware is unavailable.
+
+Install the optional native dependency on the machine that hosts inference:
+
+```bash
+pip install -r requirements-selfhosted.txt
 ```
 
-Secrets are not placed in the JSON. `api_key_env` names a Render environment variable containing the key. If omitted, the key name defaults to `AIMAX_TITAN_API_KEY`. Self-hosted providers should use private networking and `runtime: local`; never expose an unauthenticated inference server to the public internet.
+Set these environment variables on the inference host:
 
-Providers are sorted by ascending priority. The router filters providers by required capability (text or vision), applies bounded retries, and falls through to the next compatible provider on transient network, rate-limit, or server failures. A provider returning a malformed response is not silently treated as success. The legacy single-provider settings remain supported.
+- `AIMAX_TITAN_ENGINE=self_hosted`
+- `AIMAX_TITAN_MODEL_PATH=/absolute/path/to/your-model.gguf`
+- `AIMAX_TITAN_LOCAL_CONTEXT=8192`
+- `AIMAX_TITAN_GPU_LAYERS=0` for CPU, or a supported offload value on a compatible GPU host.
+- `AIMAX_TITAN_CPU_THREADS=4`
+- `AIMAX_TITAN_BATCH_SIZE=512`
 
-## Runtime controls
+The model file is a separately provisioned artifact. Do not commit large model weights to Git. Select a model whose license permits the intended commercial use, verify its provenance, and benchmark it before release.
 
-- `AIMAX_TITAN_PROVIDER_RETRIES`: 1–3 attempts per provider (default 2).
-- `AIMAX_TITAN_TIMEOUT_SECONDS`: bounded provider timeout for legacy config.
-- `AIMAX_TITAN_MAX_OUTPUT_TOKENS`: output cap (64–32768; default 4096).
-- `AIMAX_TITAN_CONTEXT_CHAR_BUDGET`: bounded conversation context budget (8,000–500,000 characters; default 80,000).
-- `AIMAX_TITAN_VISION_ENABLED=true`: legacy single-provider vision opt-in. Provider-pool vision capability is declared per provider.
+## Runtime selection
 
-## Guarantees and limitations
+- `self_hosted`: strict mode. Only the local GGUF runtime can answer text requests. No API-key/provider fallback is permitted. Remote transcription, speech, realtime, image and music endpoints are blocked. Image input is rejected until a local vision adapter is installed.
+- `hybrid`: legacy compatibility mode for existing development/tests only. It can use the older provider router. It is not the production target and must not be enabled in the production environment.
 
-- Provider credentials are read server-side and are never returned by status endpoints.
-- The status endpoint reports configured provider IDs, model names, capability labels and runtime class, not endpoint URLs or secret values.
-- The chat context is bounded and older turns are discarded before the latest user request; system guidance and the newest turn are preserved.
-- Conversation history is ordered chronologically before the current user turn.
-- Provider failover is request-level. It does not yet provide distributed circuit breakers, token-accurate context packing, streaming, provider billing reconciliation, or global cross-region load balancing.
-- Text/vision providers must implement the OpenAI-compatible Chat Completions request/response contract. A provider should only list `vision` if its selected model accepts image URL/data URL message blocks.
-- Provider availability in configuration is not proof of quality. Before production, run a representative evaluation set for language quality, tool-use reliability, safety, latency, throughput, cost and failure recovery.
+Render Blueprint sets `AIMAX_TITAN_ENGINE=self_hosted`. The model path must be configured only after a persistent model volume and compatible compute host are provisioned. The current standard Render web service definition does not provision a GPU or a model volume; therefore the local model will not become ready merely by deploying this code. Do not claim production AI inference is active until a real model file is mounted and a successful inference smoke test is completed.
 
-## Evaluation workflow
+## Current implementation boundary
 
-The fixed multilingual smoke benchmark is in `evals/titan/benchmark.jsonl`. After configuring providers in a secure environment, run `python tools/benchmark_titan.py --confirm-cost` to compare every text-capable provider, or add `--provider <id>` to test one. The runner reports pass rate and latency percentiles without storing prompt/answer text. These are smoke checks, not a substitute for human-reviewed expert benchmarks or independent safety evaluations. Calls may incur provider charges.
+Implemented now:
+- Shared TITAN brain for main chat, tool specialists and admin assistant.
+- Native local GGUF text inference adapter.
+- Strict no-external-inference mode and no API-key fallback.
+- Explicit readiness/status reporting and truthful unsupported-modality responses.
+- Tests that prove local inference selection, API-router bypass and remote-media blocking.
 
-## Global-competition roadmap
+Not yet implemented:
+- AIMAX-owned pretrained foundation model weights or pretraining pipeline.
+- Local vision / multi-image model and image preprocessing adapter.
+- Local speech recognition, speech synthesis and realtime duplex audio.
+- Local video audio-visual temporal reasoning.
+- Local image/music generation models and execution workers.
+- Distributed GPU scheduling, batching, queue workers, multi-node serving, model registry and rolling model updates.
+- Full retrieval pipeline with local embeddings, reranking and grounded citations.
 
-1. Build a multilingual benchmark and regression suite, including Persian, English, code, math, long-context retrieval, vision and adversarial prompts.
-2. Add token-aware context packing and retrieval reranking with citation/grounding checks.
-3. Add distributed provider health, circuit breakers, queue-based asynchronous workloads and streaming responses.
-4. Add policy-gated tool execution with scoped permissions, confirmations, idempotency and audit logs.
-5. Add model-specific adapters for native audio, synchronized audio/video, image and music generation.
-6. Add cost/latency/quality routing based on measured benchmark results rather than static assumptions.
-7. Train and evaluate AIMAX-owned models using properly licensed data, safety testing and reproducible model/version releases.
+The current native adapter is an inference runtime, not a newly trained frontier model. It can run a properly licensed GGUF model chosen by AIMAX, but the code itself does not create frontier-level model weights. Competing globally requires substantial GPU compute, licensed data, research, model training, safety work and independent evaluations.
 
-A world-class result depends on model quality, compute, data rights, evaluation, security and operations as well as application code. This architecture creates the replaceable routing foundation; it does not claim that external model training or production infrastructure is already complete.
+## Hardware and cost reality
+
+A model's RAM/VRAM requirement depends on parameter count, quantization, context length and concurrency. CPU inference can be slow; useful multi-user service generally requires GPU memory, batching and queue controls. A standard low-cost web dyno is not a suitable training or high-throughput inference cluster. Keep the web/API tier separate from the model-serving compute tier while keeping both under AIMAX operational control and private networking.
+
+No model weights are bundled in this repository. No paid GPU, persistent disk, or external provider is silently provisioned by this change.
+
+## Quality gates before production
+
+1. Confirm model license, source, checksum and supported commercial use.
+2. Mount model weights read-only and restrict model filesystem access.
+3. Run Persian/English reasoning, coding, math, instruction-following and long-context tests.
+4. Add human-reviewed vision/audio/video benchmarks before advertising those modalities.
+5. Measure first-token latency, tokens/sec, p50/p95 latency, memory, concurrency and crash recovery.
+6. Add rate limits, per-user quotas, abuse controls, audit logs and request cancellation.
+7. Keep model version, tokenizer/chat template, quantization and runtime version pinned and reproducible.
+8. Do not promote a release based only on smoke-test pass rates; require expert review and safety evaluation.
+
+## Migration policy
+
+The previous compatible-provider router remains in code temporarily for backwards-compatible tests and development. Production configuration is strict self-hosted and does not include third-party AI API-key environment variables. Remove the legacy router only after all existing test/development workflows and any required migration are complete, without breaking AIMAX features.
