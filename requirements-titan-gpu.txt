@@ -1,10 +1,13 @@
-# Install inside the NVIDIA CUDA image. PyTorch CUDA is supplied by the base image.
-transformers>=4.51,<5
-accelerate>=1.2,<2
+# Install in the CUDA 12.6 / PyTorch 2.7.1 GPU image.
+# This is a local model stack; no inference API SDKs or API keys are required.
+transformers>=5.8.0,<6
+accelerate>=1.13,<2
 diffusers>=0.32,<1
-safetensors>=0.4,<1
+safetensors>=0.7,<1
 faster-whisper>=1.1,<2
-soundfile>=0.13,<1
+soundfile>=0.13.1,<1
 Pillow>=11,<13
-numpy>=1.26,<3
-huggingface_hub>=0.27,<2
+numpy>=2.2.6,<3
+huggingface_hub>=1.7.1,<2
+piper-tts>=1.2,<2
+stable-audio-3 @ git+https://github.com/Stability-AI/stable-audio-3.git@4007b6f2987bcb760626c2b4ae3e3541753984e9
