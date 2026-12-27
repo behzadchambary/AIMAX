@@ -11,6 +11,11 @@ import os
 import shutil
 from typing import Iterable, Mapping
 from .providers import chat_completion, provider_configured, provider_status
+from .titan_local import local_chat_completion, local_model_configured, local_model_status, LocalModelNotConfigured, LocalInferenceError
+
+
+def _self_hosted_mode():
+    return os.getenv("AIMAX_TITAN_ENGINE", "hybrid").strip().lower() == "self_hosted"
 
 MODES = frozenset({"chat", "tool", "admin"})
 MODE_POLICIES = {
@@ -121,6 +126,12 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
         raise ValueError("TITAN requires at least one user message")
     safe_messages.insert(0, {"role": "system", "content": MODE_POLICIES[mode]})
     safe_messages = _bound_context(safe_messages)
+    if _self_hosted_mode():
+        # Strict mode never falls back to third-party endpoints or API credentials.
+        try:
+            return local_chat_completion(safe_messages, temperature=temperature)
+        except (LocalModelNotConfigured, LocalInferenceError):
+            raise
     return chat_completion(safe_messages, temperature=temperature)
 
 
@@ -132,13 +143,15 @@ def titan_status(config):
     if not base:
         base = os.getenv("AIMAX_AI_BASE_URL", "").strip()
         model = model or os.getenv("AIMAX_AI_MODEL", "").strip()
-    provider_ready = bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text"))
+    self_hosted = _self_hosted_mode()
+    local_status = local_model_status()
+    provider_ready = local_model_configured() if self_hosted else bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text"))
     return {
         "engine": "AIMAX TITAN",
         "architecture": "capability_aware_multi_provider_orchestrator",
         "provider_routing": provider_status(),
         "provider_configured": provider_ready,
-        "runtime": "multi_provider" if provider_status()["configured_count"] > 1 or os.getenv("AIMAX_TITAN_PROVIDERS_JSON", "").strip() else runtime,
+        "runtime": "self_hosted" if self_hosted else ("multi_provider" if provider_status()["configured_count"] > 1 or os.getenv("AIMAX_TITAN_PROVIDERS_JSON", "").strip() else runtime),
         "model_configured": provider_ready,
         "modes": ["main_chat", "28_tool_specialists_shared_brain", "admin_assistant_shared_brain"],
         "execution_engines_connected": False,
