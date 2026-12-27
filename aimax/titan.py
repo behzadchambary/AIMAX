@@ -46,9 +46,35 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
             continue
         role = item.get("role")
         content = item.get("content")
-        if role not in {"system", "user", "assistant"} or not isinstance(content, str):
+        if role not in {"system", "user", "assistant"}:
             continue
-        safe_messages.append({"role": role, "content": content[:12000]})
+        if isinstance(content, str):
+            safe_messages.append({"role": role, "content": content[:12000]})
+            continue
+        if role != "user" or not isinstance(content, list) or len(content) > 8:
+            continue
+        blocks = []
+        total_chars = 0
+        for block in content:
+            if not isinstance(block, Mapping):
+                continue
+            kind = block.get("type")
+            if kind == "text" and isinstance(block.get("text"), str):
+                value = block["text"][:12000]
+                total_chars += len(value)
+                if total_chars <= 20000:
+                    blocks.append({"type": "text", "text": value})
+            elif kind == "image_url" and isinstance(block.get("image_url"), Mapping):
+                image_url = block["image_url"].get("url")
+                if isinstance(image_url, str) and (
+                    image_url.startswith("https://")
+                    or image_url.startswith("data:image/jpeg;base64,")
+                    or image_url.startswith("data:image/png;base64,")
+                    or image_url.startswith("data:image/webp;base64,")
+                ) and len(image_url) <= 8500000:
+                    blocks.append({"type": "image_url", "image_url": {"url": image_url}})
+        if blocks:
+            safe_messages.append({"role": role, "content": blocks})
     if not safe_messages or not any(item["role"] == "user" for item in safe_messages):
         raise ValueError("TITAN requires at least one user message")
     safe_messages.insert(0, {"role": "system", "content": MODE_POLICIES[mode]})
