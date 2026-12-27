@@ -279,7 +279,7 @@ def generate_music(prompt: str, duration: int = 20, output_format: str = "wav") 
         import numpy as np
         import soundfile as sf
         with _inference_lock("music_generation"):
-            audio = model.generate(prompt=prompt, duration=int(duration), steps=50, cfg_scale=7.0)
+            audio = model.generate(prompt=prompt, duration=int(duration), steps=8, cfg_scale=1.0)
         samples = audio[0].detach().float().cpu().numpy().T
         sample_rate = int(model.model.sample_rate)
         buffer = io.BytesIO()
