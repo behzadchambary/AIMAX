@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from .providers import ProviderNotConfigured, ProviderError
 
 from .titan_local_media import (
     LocalModalityNotConfigured, LocalModalityError, modality_status,
@@ -18,10 +19,10 @@ from .titan_local_media import (
     generate_music,
 )
 
-class MediaNotConfigured(LocalModalityNotConfigured):
+class MediaNotConfigured(LocalModalityNotConfigured, ProviderNotConfigured):
     pass
 
-class MediaProviderError(LocalModalityError):
+class MediaProviderError(LocalModalityError, ProviderError):
     pass
 
 
