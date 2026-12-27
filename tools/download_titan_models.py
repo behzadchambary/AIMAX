@@ -38,7 +38,6 @@ def main():
             repo_id=args.repo_id,
             revision=args.revision,
             local_dir=str(destination),
-            local_dir_use_symlinks=False,
             token=False,
         )
     except Exception as exc:
