@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
+from .titan_gpu import gpu_inference_slot
 
 _lock = threading.Lock()
 _runtime = None
@@ -87,14 +88,15 @@ def _get_runtime():
                 "موتور llama.cpp نصب نیست؛ وابستگی‌های requirements-selfhosted.txt را نصب کنید."
             ) from exc
         try:
-            _runtime = Llama(
-                model_path=settings["path"],
-                n_ctx=settings["context"],
-                n_gpu_layers=settings["gpu_layers"],
-                n_threads=settings["threads"],
-                n_batch=settings["batch"],
-                verbose=False,
-            )
+            with gpu_inference_slot():
+                _runtime = Llama(
+                    model_path=settings["path"],
+                    n_ctx=settings["context"],
+                    n_gpu_layers=settings["gpu_layers"],
+                    n_threads=settings["threads"],
+                    n_batch=settings["batch"],
+                    verbose=False,
+                )
             _runtime_key = key
             return _runtime
         except Exception as exc:
@@ -106,11 +108,12 @@ def _get_runtime():
 def local_chat_completion(messages, temperature=0.7):
     model = _get_runtime()
     try:
-        output = model.create_chat_completion(
-            messages=list(messages),
-            temperature=max(0.0, min(float(temperature), 2.0)),
-            max_tokens=max(64, min(int(os.getenv("AIMAX_TITAN_MAX_OUTPUT_TOKENS", "4096")), 32768)),
-        )
+        with gpu_inference_slot():
+            output = model.create_chat_completion(
+                messages=list(messages),
+                temperature=max(0.0, min(float(temperature), 2.0)),
+                max_tokens=max(64, min(int(os.getenv("AIMAX_TITAN_MAX_OUTPUT_TOKENS", "4096")), 32768)),
+            )
         answer = output["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("empty response")
