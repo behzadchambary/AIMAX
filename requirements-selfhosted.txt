@@ -1,0 +1,4 @@
+# Optional native inference dependencies for self-hosted TITAN.
+# Install this file on the machine that runs the model, not necessarily the web tier.
+# Choose a llama-cpp-python wheel/build compatible with the host CPU, CUDA, and Python version.
+llama-cpp-python>=0.3.8,<0.4
