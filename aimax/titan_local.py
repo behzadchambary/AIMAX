@@ -49,7 +49,7 @@ def _runtime_available() -> bool:
     try:
         import llama_cpp  # noqa: F401
         return True
-    except ImportError:
+    except (ImportError, OSError):
         return False
 
 
@@ -87,7 +87,7 @@ def _get_runtime():
             return _runtime
         try:
             from llama_cpp import Llama
-        except ImportError as exc:
+        except (ImportError, OSError) as exc:
             raise LocalModelNotConfigured(
                 "موتور llama.cpp نصب نیست؛ وابستگی‌های requirements-selfhosted.txt را نصب کنید."
             ) from exc
