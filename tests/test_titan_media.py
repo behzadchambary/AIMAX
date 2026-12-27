@@ -45,3 +45,35 @@ def test_speech_output_is_binary_and_reports_mime(monkeypatch):
     assert raw == b"mp3-bytes"
     assert mime == "audio/mpeg"
     assert model == "tts-test"
+
+
+def test_image_generation_uses_b64_json_contract(monkeypatch):
+    import base64
+    import aimax.titan_media as media
+    monkeypatch.setenv("AIMAX_TITAN_IMAGE_URL", "https://provider.test/v1/images/generations")
+    monkeypatch.setenv("AIMAX_TITAN_IMAGE_MODEL", "image-test")
+    class ImageResponse(Response):
+        def json(self):
+            return {"data":[{"b64_json":base64.b64encode(b"png-data").decode()}]}
+    monkeypatch.setattr(media.requests, "post", lambda *a, **k: ImageResponse())
+    raw, mime, model = media.generate_image("a blue geometric bird")
+    assert (raw, mime, model) == (b"png-data", "image/png", "image-test")
+
+
+def test_music_generation_accepts_audio_response(monkeypatch):
+    import aimax.titan_media as media
+    monkeypatch.setenv("AIMAX_TITAN_MUSIC_URL", "https://provider.test/v1/music")
+    monkeypatch.setenv("AIMAX_TITAN_MUSIC_MODEL", "music-test")
+    class MusicResponse(Response):
+        content = b"music-bytes"
+        headers = {"Content-Type":"audio/mpeg"}
+    calls = {}
+    def fake_post(url, **kwargs):
+        calls.update(kwargs)
+        return MusicResponse()
+    monkeypatch.setattr(media.requests, "post", fake_post)
+    raw, mime, model = media.generate_music("cinematic ambient", 45, "mp3")
+    assert raw == b"music-bytes"
+    assert mime == "audio/mpeg"
+    assert model == "music-test"
+    assert calls["json"]["duration"] == 45
