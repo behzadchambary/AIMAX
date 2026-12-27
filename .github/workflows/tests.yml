@@ -21,7 +21,7 @@ jobs:
       - name: Check chat JavaScript syntax
         run: node --check static/js/chat.js
       - name: Compile Python sources
-        run: python -m compileall -q aimax tools/benchmark_titan.py
+        run: python -m compileall -q aimax tools/benchmark_titan.py tools/download_titan_models.py
       - name: Validate benchmark dataset
         run: python -c "import json; [json.loads(x) for x in open('evals/titan/benchmark.jsonl', encoding='utf-8') if x.strip()]"
       - name: Check benchmark runner CLI
