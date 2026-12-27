@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from aimax.titan import titan_completion, titan_status
-from aimax.titan_errors import ProviderError, ProviderNotConfigured
+from aimax.titan_errors import LocalInferenceError, LocalModelNotConfigured
 
 
 def percentile(values, fraction):
@@ -51,7 +51,7 @@ def main():
             results.append({"id": case["id"], "category": case["category"], "passed": passed,
                             "latency_ms": round(elapsed, 2), "model": model})
             failed = failed or not passed
-        except (ProviderError, ProviderNotConfigured) as exc:
+        except (LocalInferenceError, LocalModelNotConfigured) as exc:
             elapsed = (time.perf_counter() - started) * 1000
             results.append({"id": case["id"], "category": case["category"], "passed": False,
                             "latency_ms": round(elapsed, 2), "error": str(exc)})
