@@ -52,6 +52,10 @@ Providers are sorted by ascending priority. The router filters providers by requ
 - Text/vision providers must implement the OpenAI-compatible Chat Completions request/response contract. A provider should only list `vision` if its selected model accepts image URL/data URL message blocks.
 - Provider availability in configuration is not proof of quality. Before production, run a representative evaluation set for language quality, tool-use reliability, safety, latency, throughput, cost and failure recovery.
 
+## Evaluation workflow
+
+The fixed multilingual smoke benchmark is in `evals/titan/benchmark.jsonl`. After configuring providers in a secure environment, run `python tools/benchmark_titan.py --confirm-cost` to compare every text-capable provider, or add `--provider <id>` to test one. The runner reports pass rate and latency percentiles without storing prompt/answer text. These are smoke checks, not a substitute for human-reviewed expert benchmarks or independent safety evaluations. Calls may incur provider charges.
+
 ## Global-competition roadmap
 
 1. Build a multilingual benchmark and regression suite, including Persian, English, code, math, long-context retrieval, vision and adversarial prompts.
