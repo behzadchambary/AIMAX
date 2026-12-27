@@ -34,6 +34,12 @@ def log_activity(action, detail=None):
 def tools():
     return jsonify({"ok":True,"tools":TOOLS})
 
+@api.get("/titan/status")
+@login_required
+def titan_status_endpoint():
+    from .titan import titan_status
+    return jsonify({"ok":True,"titan":titan_status(current_app.config)})
+
 @api.get("/engines/status")
 @login_required
 def engines_status():
@@ -1351,7 +1357,7 @@ def admin_assistant_chat():
     if not safe_history or safe_history[-1].get("content")!=prompt:
         messages.append({"role":"user","content":prompt})
     try:
-        answer,model=chat_completion(messages)
+        answer,model=titan_completion(messages, mode="admin")
     except ProviderNotConfigured as exc:
         return fail(str(exc),503,"provider_not_configured")
     except ProviderError as exc:
