@@ -11,6 +11,7 @@ import os
 import importlib.util
 import tempfile
 import threading
+import wave
 from pathlib import Path
 
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
