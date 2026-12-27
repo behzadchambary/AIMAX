@@ -18,6 +18,7 @@ from .extensions import db
 from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .providers import chat_completion, ProviderNotConfigured, ProviderError
+from .titan import titan_completion
 from .knowledge_engine import search_knowledge, knowledge_context
 
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -673,7 +674,7 @@ def chat():
     for item in reversed(previous):
         messages.append({"role":item.role,"content":item.content[:6000]})
     try:
-        answer,model=chat_completion(messages)
+        answer,model=titan_completion(messages, mode="chat")
     except ProviderNotConfigured as exc:
         return jsonify({"ok":False,"error":"provider_not_configured","message":str(exc),"conversation_id":conversation.id}),503
     except ProviderError as exc:
@@ -715,7 +716,7 @@ def assistant_run():
                 messages.append({"role":item["role"],"content":item["content"][:6000]})
     messages.append({"role":"user","content":"Project styles: "+str(styles)[:2000]+"\nSettings: "+str(settings)[:4000]+"\nRequest: "+prompt})
     try:
-        answer,model=chat_completion(messages)
+        answer,model=titan_completion(messages, mode="tool")
     except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
     except ProviderError as exc: return fail(str(exc),502,"provider_error")
     log_activity("assistant_run",{"tool_id":tool["id"],"model":model})
@@ -1214,7 +1215,7 @@ def admin_appearance_assistant():
     system=("You are AIMAX Appearance Design Assistant, separate from the general admin assistant. "
       "Help with colors, tool icons, card layouts, spacing and responsive design. Never claim to publish changes. "
       "Return practical suggestions in Persian and never recommend removing existing features.")
-    try: answer,model=chat_completion([{"role":"system","content":system},{"role":"user","content":prompt}])
+    try: answer,model=titan_completion([{"role":"system","content":system},{"role":"user","content":prompt}], mode="admin")
     except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
     except ProviderError as exc: return fail(str(exc),502,"provider_error")
     return jsonify({"ok":True,"answer":answer,"model":model})
@@ -1282,7 +1283,7 @@ def admin_assistant_propose():
             "If the request is outside the allow-list, return an empty actions array and explain the limitation in summary. "
             "Do not claim any change has been applied. Respond in Persian.")
     try:
-        answer,model=chat_completion([{"role":"system","content":system},{"role":"user","content":prompt}])
+        answer,model=titan_completion([{"role":"system","content":system},{"role":"user","content":prompt}], mode="admin")
     except ProviderNotConfigured as exc: return fail(str(exc),503,"provider_not_configured")
     except ProviderError as exc: return fail(str(exc),502,"provider_error")
     try:
