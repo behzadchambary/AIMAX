@@ -34,7 +34,7 @@ Expected local paths:
 - `models/image/model_index.json` (Diffusers snapshot)
 - `models/hf-cache/hub/` (Stable Audio 3 cache)
 
-The default text downloader filters the Q4_K_M file so it does not fetch every quantization variant. Confirm the actual downloaded file names and SHA-256 checksums before mounting the model volume. For Stable Audio, the cache is downloaded to `models/hf-cache/hub`; at runtime, mount `models` read-only and set `HF_HUB_CACHE=/models/hf-cache/hub` so cache metadata stays writable elsewhere.
+The default text downloader filters the Q4_K_M file so it does not fetch every quantization variant. Confirm the actual downloaded file names and SHA-256 checksums before mounting the model volume. For Stable Audio, the cache is downloaded to `models/hf-cache/hub`. The Compose stack copies it once into the writable `titan-data/hf-cache/hub` runtime cache before starting TITAN; model weights remain read-only under `models`. If you update the Stable Audio snapshot, remove `titan-data/hf-cache/hub/models--stabilityai--stable-audio-3-small-music` and restart the stack to refresh the copy.
 
 ## Hardware sizing
 
