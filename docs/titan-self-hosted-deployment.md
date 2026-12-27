@@ -1,0 +1,130 @@
+# AIMAX TITAN — central chat and admin brain with local multimodal models
+
+## Scope boundary
+
+TITAN is used only by:
+1. The main AIMAX AI chat.
+2. The authorized administrator assistant and admin-only AI assistance routes.
+
+TITAN does not power the 28 product tools, their specialist assistants, their build pipelines, or their execution engines. The tool assistant endpoint deliberately returns `specialist_engine_not_configured` until an independent tool-specific runtime is installed. No tool request is silently routed into TITAN.
+
+## No external AI API dependency
+
+Production mode is `AIMAX_TITAN_ENGINE=self_hosted`. In this mode:
+- Text inference runs through local GGUF weights and llama.cpp.
+- Vision, speech recognition, speech generation, image generation and music generation load model directories from local storage.
+- Video is processed locally with FFmpeg, local vision and local speech recognition.
+- No AI API key is read or sent. No remote inference endpoint is called.
+- The previous provider router is retained only for explicit legacy test/development compatibility; it is not the production runtime.
+
+Model artifact downloads are a separate provisioning operation. `tools/download_titan_models.py` downloads public model files without a token. Downloading weights is not remote inference. Review model licenses, acceptable use, model provenance and checksums before commercial use. Gated repositories are not supported by the no-token downloader.
+
+## Model directories and environment
+
+All paths must be absolute paths on the local inference host. Keep model weights outside Git.
+
+| Role | Environment variable | Runtime |
+|---|---|---|
+| Text / reasoning | `AIMAX_TITAN_MODEL_PATH` | llama.cpp GGUF |
+| Vision / multi-image | `AIMAX_TITAN_VISION_MODEL_PATH` | Transformers vision-language model |
+| Audio transcription | `AIMAX_TITAN_WHISPER_MODEL_PATH` | faster-whisper / CTranslate2 |
+| Text to speech | `AIMAX_TITAN_TTS_MODEL_PATH` | Transformers text-to-audio pipeline |
+| Image generation | `AIMAX_TITAN_IMAGE_MODEL_PATH` | Diffusers local text-to-image pipeline |
+| Music generation | `AIMAX_TITAN_MUSIC_MODEL_PATH` | Transformers MusicGen |
+
+Additional tuning:
+- `AIMAX_TITAN_LOCAL_CONTEXT`, `AIMAX_TITAN_GPU_LAYERS`, `AIMAX_TITAN_CPU_THREADS`, `AIMAX_TITAN_BATCH_SIZE`
+- `AIMAX_TITAN_WHISPER_COMPUTE_TYPE`
+- `FFMPEG_PATH`
+
+The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must support the Transformers `text-to-audio` pipeline. Image generation must be a Diffusers text-to-image pipeline. Music must be a Transformers MusicGen-compatible checkpoint. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
+
+## Provisioning public model artifacts
+
+Install the model provisioning dependencies on a secure model staging machine:
+
+```bash
+pip install -r requirements-titan-gpu.txt
+python tools/download_titan_models.py --role text --repo-id OWNER/PUBLIC-GGUF-REPO
+python tools/download_titan_models.py --role vision --repo-id OWNER/PUBLIC-VISION-REPO
+python tools/download_titan_models.py --role whisper --repo-id Systran/faster-whisper-large-v3
+python tools/download_titan_models.py --role tts --repo-id OWNER/PUBLIC-TTS-REPO
+python tools/download_titan_models.py --role image --repo-id OWNER/PUBLIC-DIFFUSERS-REPO
+python tools/download_titan_models.py --role music --repo-id facebook/musicgen-small
+```
+
+These are command examples, not a declaration that all example model IDs have been validated for Persian, commercial licensing, model architecture, or the exact runtime adapter. Replace OWNER placeholders with models that have been license-reviewed and tested. MusicGen and many speech/image checkpoints have model-specific language, duration, output-quality and VRAM limits. Do not claim Persian TTS or frontier-level quality until measured on representative Persian prompts and human-reviewed samples.
+
+For GGUF text models, place the actual `.gguf` file at the path configured by `AIMAX_TITAN_MODEL_PATH`; a repository folder is not itself a GGUF file.
+
+## GPU node deployment
+
+A CUDA container and NVIDIA Docker Compose deployment are included:
+- `Dockerfile.titan-gpu`
+- `compose.titan-gpu.yaml`
+- `.env.titan-gpu.example`
+- `requirements-titan-gpu.txt`
+
+Host prerequisites:
+1. Linux host with a supported NVIDIA GPU and compatible NVIDIA driver.
+2. Docker Engine and NVIDIA Container Toolkit.
+3. Enough VRAM for all simultaneously loaded models, KV cache, image/video batch sizes and concurrent requests.
+4. Fast local NVMe storage for model artifacts and persistent application data.
+5. A supported CUDA/PyTorch/llama.cpp build combination.
+
+Provision `.env.titan-gpu` from the example, put the reviewed model folders under `./models`, then build and start:
+
+```bash
+docker compose -f compose.titan-gpu.yaml build
+docker compose -f compose.titan-gpu.yaml up -d
+docker compose -f compose.titan-gpu.yaml logs -f
+```
+
+The service binds to loopback on port 10000 by default; do not expose the Flask/Gunicorn admin surface directly to the public internet without a reverse proxy, TLS, firewall, authentication and rate limits. The Compose file requests all available GPUs and mounts model weights read-only. A single Gunicorn worker is intentional: it avoids loading a full copy of every large model in multiple worker processes. This first node is a single-host inference deployment, not a distributed GPU cluster.
+
+The normal `render.yaml` web service is a CPU web deployment and does not provision NVIDIA GPU hardware or model volumes. It cannot be treated as the completed GPU runtime. Use the included GPU host deployment for actual local inference, or separately provision a GPU-capable host and integrate it through a private network before switching production traffic. No paid GPU host has been created or billed by these repository changes.
+
+## Voice and video behavior
+
+- Chat voice currently supports turn-based voice conversation: browser microphone recording -> local Whisper transcription -> TITAN text response -> local TTS playback.
+- `live_voice` (full-duplex low-latency streaming/WebRTC) remains false. It is not advertised as complete.
+- Video analysis extracts sampled frames and the audio track locally, then combines local vision observations and local Whisper transcript. It does not claim to inspect every frame or infer audio when the file has no audio track.
+- Image and multi-image analysis run through the local vision model.
+- Music generation currently returns WAV. MP3/OGG encoding is not claimed until a local encoder path is added and tested.
+
+## Operational safety and quality gates
+
+Before production:
+1. Pin exact model revisions and record SHA-256 checksums.
+2. Review license, provenance, commercial use, attribution and acceptable-use terms for every model.
+3. Verify that every model loads with `local_files_only` and that no runtime code attempts a download.
+4. Run Persian and English human-reviewed text, vision, transcription, TTS, image and music evaluations.
+5. Measure GPU VRAM, CPU RAM, latency, throughput, concurrency, cold start and crash recovery.
+6. Add request queues, per-user quotas, cancellation, model unload/eviction and GPU admission control before multi-user scale.
+7. Keep user uploads and model weights on encrypted persistent storage with explicit retention and deletion.
+8. Keep TITAN admin proposals separate from execution. Every privileged action still requires server-side authorization, confirmation and audit logs.
+
+## Current implementation boundary
+
+Implemented in this branch:
+- Strict local text inference adapter.
+- Local vision/multi-image adapter.
+- Local Whisper transcription.
+- Local TTS adapter.
+- Local Diffusers image generation adapter.
+- Local MusicGen adapter.
+- Local FFmpeg frame and audio extraction for video analysis.
+- Turn-based microphone -> transcription -> chat -> speech flow.
+- NVIDIA CUDA container and GPU Compose deployment.
+- No-token public model artifact provisioning utility.
+- Tool assistant route no longer calls TITAN; only main chat and admin modes are accepted.
+
+Still requires real hardware/model artifacts and acceptance testing:
+- Select, license-review, download and validate each exact model checkpoint.
+- Build the CUDA image on a real NVIDIA host and run GPU inference for every modality.
+- Validate Persian output quality, especially TTS and vision.
+- Full-duplex WebRTC / streaming voice.
+- Distributed GPU scheduling, batching, queues, model registry, monitoring and multi-node failover.
+- Frontier-model pretraining or fine-tuning. The runtime does not train a new foundation model or magically make a downloaded model state-of-the-art.
+
+A code-level green CI run does not mean model weights are installed or a GPU inference node is live.
