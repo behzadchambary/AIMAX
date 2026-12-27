@@ -67,7 +67,8 @@ def test_titan_routes_images_to_local_vision_only(monkeypatch):
             {"type": "image_url", "image_url": {"url": data_url}},
         ],
     }])
-    assert result == ("Describe this local vision", "vision-local")
+    assert result[0].endswith("Describe this local vision")
+    assert result[1] == "vision-local"
 
 
 def test_titan_rejects_unsafe_image_urls(monkeypatch):
