@@ -11,6 +11,9 @@ import sys
 import time
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
 from aimax.providers import chat_completion, provider_status, ProviderError, ProviderNotConfigured
 
 
@@ -34,7 +37,7 @@ def main():
     selected = [p for p in configured if "text" in p["capabilities"] and (not args.provider or p["id"] == args.provider)]
     if not selected:
         parser.error("No matching configured TITAN provider was found.")
-    cases_path = Path(__file__).resolve().parents[1] / "evals" / "titan" / "benchmark.jsonl"
+    cases_path = ROOT / "evals" / "titan" / "benchmark.jsonl"
     cases = [json.loads(line) for line in cases_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     report = {"benchmark": "aimax-titan-smoke-v1", "case_count": len(cases), "providers": []}
     failed = False
