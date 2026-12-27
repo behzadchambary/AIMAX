@@ -41,7 +41,7 @@ def create_app(test_config=None):
         REMEMBER_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production" or bool(os.getenv("RENDER")),
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production" or bool(os.getenv("RENDER")),
-        AI_PROVIDER_CONFIGURED=bool(os.getenv("AIMAX_AI_BASE_URL") and os.getenv("AIMAX_AI_API_KEY") and os.getenv("AIMAX_AI_MODEL")),
+        AI_PROVIDER_CONFIGURED=bool((os.getenv("AIMAX_TITAN_BASE_URL") or os.getenv("AIMAX_AI_BASE_URL")) and (os.getenv("AIMAX_TITAN_MODEL") or os.getenv("AIMAX_AI_MODEL")) and ((os.getenv("AIMAX_TITAN_API_KEY") or os.getenv("AIMAX_AI_API_KEY")) or os.getenv("AIMAX_TITAN_RUNTIME", "auto").lower()=="local")),
         MAX_CONTENT_LENGTH=25*1024*1024,
     )
     if test_config:
