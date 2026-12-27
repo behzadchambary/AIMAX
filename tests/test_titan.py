@@ -33,15 +33,9 @@ def test_titan_filters_invalid_messages_and_adds_shared_mode_policy(monkeypatch)
     ]) == ("ok", "test-model")
 
 
-def test_tool_mode_is_advisory_not_an_execution_engine(monkeypatch):
-    import aimax.titan as titan
-
-    def fake(messages, temperature=0.7):
-        assert "advisory only" in messages[0]["content"]
-        return "guidance", "test-model"
-
-    monkeypatch.setattr(titan, "chat_completion", fake)
-    titan.titan_completion([{"role": "user", "content": "build an app"}], mode="tool")
+def test_tool_mode_is_not_supported_by_titan():
+    with pytest.raises(ValueError, match="mode"):
+        titan_completion([{"role": "user", "content": "build an app"}], mode="tool")
 
 
 def test_titan_status_does_not_claim_unbuilt_modalities():
