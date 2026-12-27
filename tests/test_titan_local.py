@@ -55,9 +55,9 @@ def test_self_hosted_titan_never_uses_provider_router(monkeypatch, tmp_path):
     def forbidden(*args, **kwargs):
         raise AssertionError("external provider router must not be called")
 
-    import aimax.providers as legacy_router
+    import importlib.util
+    assert importlib.util.find_spec("aimax.providers") is None
     monkeypatch.setattr(titan, "local_chat_completion", local)
-    monkeypatch.setattr(legacy_router, "chat_completion", forbidden)
     assert titan.titan_completion([{"role": "user", "content": "hello"}]) == ("local-only", "local.gguf")
 
 
