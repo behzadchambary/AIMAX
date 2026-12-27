@@ -30,7 +30,7 @@ Expected local paths:
 - `models/text/Qwen3-8B-Q4_K_M.gguf`
 - `models/vision/` (Transformers model snapshot)
 - `models/whisper/` (faster-whisper snapshot)
-- `models/tts/config.json` and `models/tts/onnx/model.onnx`
+- `models/tts/onnx/model.onnx.json` and `models/tts/onnx/model.onnx`
 - `models/image/model_index.json` (Diffusers snapshot)
 - `models/hf-cache/hub/` (Stable Audio 3 cache)
 
