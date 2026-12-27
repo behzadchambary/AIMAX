@@ -193,6 +193,47 @@ def titan_realtime_session():
     except MediaProviderError as exc: return fail(str(exc),502,"media_provider_error")
 
 
+
+@api.post("/titan/image/generate")
+@login_required
+def titan_generate_image():
+    data=request.get_json(silent=True) or {}
+    prompt=str(data.get("prompt","")).strip()
+    size=str(data.get("size","1024x1024"))
+    if not prompt or len(prompt)>4000: return fail("توضیح تصویر باید بین ۱ تا ۴۰۰۰ نویسه باشد.")
+    try:
+        from .titan_media import generate_image,MediaNotConfigured,MediaProviderError
+        from io import BytesIO
+        from flask import send_file
+        raw,mime,model=generate_image(prompt,size)
+        log_activity("titan_image_generated",{"model":model,"size":size}); db.session.commit()
+        return send_file(BytesIO(raw),mimetype=mime,as_attachment=True,download_name="aimax-image.png")
+    except MediaNotConfigured as exc: return fail(str(exc),503,"media_not_configured")
+    except MediaProviderError as exc: return fail(str(exc),502,"media_provider_error")
+    except ValueError as exc: return fail(str(exc),422,"invalid_image_request")
+
+
+@api.post("/titan/music/generate")
+@login_required
+def titan_generate_music():
+    data=request.get_json(silent=True) or {}
+    prompt=str(data.get("prompt","")).strip()
+    try: duration=int(data.get("duration",30))
+    except (TypeError,ValueError): return fail("مدت موسیقی معتبر نیست.")
+    output_format=str(data.get("format","mp3")).lower()
+    if not prompt or len(prompt)>4000: return fail("توضیح موسیقی باید بین ۱ تا ۴۰۰۰ نویسه باشد.")
+    try:
+        from .titan_media import generate_music,MediaNotConfigured,MediaProviderError
+        from io import BytesIO
+        from flask import send_file
+        raw,mime,model=generate_music(prompt,duration,output_format)
+        log_activity("titan_music_generated",{"model":model,"duration":duration,"format":output_format}); db.session.commit()
+        return send_file(BytesIO(raw),mimetype=mime,as_attachment=True,download_name="aimax-music."+output_format)
+    except MediaNotConfigured as exc: return fail(str(exc),503,"media_not_configured")
+    except MediaProviderError as exc: return fail(str(exc),502,"media_provider_error")
+    except ValueError as exc: return fail(str(exc),422,"invalid_music_request")
+
+
 @api.get("/engines/status")
 @login_required
 def engines_status():
