@@ -124,7 +124,7 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
                         for block in item["content"]
                         if isinstance(block, Mapping) and block.get("type") == "image_url"]
         if image_blocks:
-            prompt = "\\n".join(str(block.get("text", "")) for item in safe_messages
+            prompt = "\n".join(str(block.get("text", "")) for item in safe_messages
                                  if isinstance(item.get("content"), list)
                                  for block in item["content"] if isinstance(block, Mapping) and block.get("type") == "text")
             try:
