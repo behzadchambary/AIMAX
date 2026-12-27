@@ -12,25 +12,19 @@ import shutil
 from typing import Iterable, Mapping
 from .providers import chat_completion, provider_configured, provider_status
 from .titan_local import local_chat_completion, local_model_configured, local_model_status, LocalModelNotConfigured, LocalInferenceError
+from .titan_local_media import analyze_images, modality_status, LocalModalityNotConfigured, LocalModalityError
 
 
 def _self_hosted_mode():
     return os.getenv("AIMAX_TITAN_ENGINE", "self_hosted").strip().lower() == "self_hosted"
 
-MODES = frozenset({"chat", "tool", "admin"})
+MODES = frozenset({"chat", "admin"})
 MODE_POLICIES = {
     "chat": (
         "You are the central AIMAX TITAN assistant. Handle general questions, "
         "reasoning, explanations, writing, programming and user-provided content. "
         "Never claim an action or media/file output exists unless a connected "
         "capability actually produced it."
-    ),
-    "tool": (
-        "You are a specialist persona powered by the same central AIMAX TITAN "
-        "brain. Help the user understand the selected tool, plan settings, write "
-        "specifications and review supplied results. You are advisory only: do "
-        "not pretend to run the separate tool execution engine or generate its "
-        "final product."
     ),
     "admin": (
         "You are the AIMAX administrative assistant, powered by the same TITAN "
@@ -127,13 +121,20 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
     safe_messages.insert(0, {"role": "system", "content": MODE_POLICIES[mode]})
     safe_messages = _bound_context(safe_messages)
     if _self_hosted_mode():
-        if any(isinstance(item.get("content"), list) and any(isinstance(block, Mapping) and block.get("type") == "image_url" for block in item["content"]) for item in safe_messages):
-            raise LocalModelNotConfigured("مدل محلی فعلی TITAN فقط متن را پشتیبانی می‌کند؛ آداپتور بینایی خودمیزبان هنوز نصب نشده است.")
+        image_blocks = [block["image_url"]["url"] for item in safe_messages
+                        if isinstance(item.get("content"), list)
+                        for block in item["content"]
+                        if isinstance(block, Mapping) and block.get("type") == "image_url"]
+        if image_blocks:
+            prompt = "\\n".join(str(block.get("text", "")) for item in safe_messages
+                                 if isinstance(item.get("content"), list)
+                                 for block in item["content"] if isinstance(block, Mapping) and block.get("type") == "text")
+            try:
+                return analyze_images(prompt or "این تصاویر را با جزئیات تحلیل کن.", image_blocks)
+            except (LocalModalityNotConfigured, LocalModalityError):
+                raise
         # Strict mode never falls back to third-party endpoints or API credentials.
-        try:
-            return local_chat_completion(safe_messages, temperature=temperature)
-        except (LocalModelNotConfigured, LocalInferenceError):
-            raise
+        return local_chat_completion(safe_messages, temperature=temperature)
     return chat_completion(safe_messages, temperature=temperature)
 
 
@@ -156,27 +157,28 @@ def titan_status(config):
         "provider_configured": provider_ready,
         "runtime": "self_hosted" if self_hosted else ("multi_provider" if provider_status()["configured_count"] > 1 or os.getenv("AIMAX_TITAN_PROVIDERS_JSON", "").strip() else runtime),
         "model_configured": provider_ready,
-        "modes": ["main_chat", "28_tool_specialists_shared_brain", "admin_assistant_shared_brain"],
+        "modes": ["main_chat", "admin_assistant"],
         "execution_engines_connected": False,
+        "local_modalities": modality_status() if self_hosted else {},
         "capabilities": {
             "text_reasoning": provider_ready,
             "programming_assistance": provider_ready,
             "tool_guidance": provider_ready,
             "admin_proposals": provider_ready,
-            "image_understanding": False if self_hosted else provider_configured("vision"),
-            "multi_image_understanding": False if self_hosted else provider_configured("vision"),
-            "audio_input": False if self_hosted else bool(os.getenv("AIMAX_TITAN_TRANSCRIPTION_URL") and os.getenv("AIMAX_TITAN_TRANSCRIPTION_MODEL")),
-            "audio_output": False if self_hosted else bool(os.getenv("AIMAX_TITAN_SPEECH_URL") and os.getenv("AIMAX_TITAN_SPEECH_MODEL")),
-            "live_voice": False if self_hosted else bool(os.getenv("AIMAX_TITAN_REALTIME_URL") and os.getenv("AIMAX_TITAN_REALTIME_MODEL")),
-            "video_understanding": False if self_hosted else provider_configured("vision") and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
-            "video_audio_understanding": False,
+            "image_understanding": modality_status()["vision"] if self_hosted else provider_configured("vision"),
+            "multi_image_understanding": modality_status()["vision"] if self_hosted else provider_configured("vision"),
+            "audio_input": modality_status()["transcription"] if self_hosted else bool(os.getenv("AIMAX_TITAN_TRANSCRIPTION_URL") and os.getenv("AIMAX_TITAN_TRANSCRIPTION_MODEL")),
+            "audio_output": modality_status()["speech"] if self_hosted else bool(os.getenv("AIMAX_TITAN_SPEECH_URL") and os.getenv("AIMAX_TITAN_SPEECH_MODEL")),
+            "live_voice": False,\n            "turn_based_voice": modality_status()["transcription"] and modality_status()["speech"] if self_hosted else False,
+            "video_understanding": modality_status()["vision"] and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")) if self_hosted else provider_configured("vision") and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
+            "video_audio_understanding": modality_status()["transcription"] and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")) if self_hosted else False,
             "file_understanding": True,
-            "image_generation": False if self_hosted else bool(os.getenv("AIMAX_TITAN_IMAGE_URL") and os.getenv("AIMAX_TITAN_IMAGE_MODEL")),
-            "music_generation": False if self_hosted else bool(os.getenv("AIMAX_TITAN_MUSIC_URL") and os.getenv("AIMAX_TITAN_MUSIC_MODEL")),
+            "image_generation": modality_status()["image_generation"] if self_hosted else bool(os.getenv("AIMAX_TITAN_IMAGE_URL") and os.getenv("AIMAX_TITAN_IMAGE_MODEL")),
+            "music_generation": modality_status()["music_generation"] if self_hosted else bool(os.getenv("AIMAX_TITAN_MUSIC_URL") and os.getenv("AIMAX_TITAN_MUSIC_MODEL")),
             "file_creation": False
         },
         "note": (
-            "Self-hosted mode loads a local GGUF model through llama.cpp and makes no external inference/API calls. " if self_hosted else "TITAN routes requests through configured compatible providers. "
+            "Self-hosted mode loads local GGUF, vision, speech, image and music models from AIMAX-controlled storage; no external inference/API calls are made. " if self_hosted else "TITAN routes requests through configured compatible providers. "
             "Only capabilities backed by an installed model or explicitly connected local adapter are advertised."
         )
     }
