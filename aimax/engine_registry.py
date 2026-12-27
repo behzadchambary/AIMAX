@@ -18,7 +18,7 @@ def engine_status(config, database_dialect):
     local_text = bool(titan["model_configured"])
     storage = _configured("AIMAX_S3_ENDPOINT_URL", "AIMAX_S3_BUCKET", "AIMAX_S3_ACCESS_KEY_ID", "AIMAX_S3_SECRET_ACCESS_KEY")
     return [
-        {"id":"titan_main_chat_admin","name":"AIMAX TITAN text / reasoning","status":"configured" if local_text else "not_configured","usable":local_text,"tools":["main_chat","admin_assistant"],"note":"Local-only GGUF inference. No external AI API or API-key fallback."},
+        {"id":"ai_text","name":"AIMAX TITAN text / reasoning","status":"configured" if local_text else "not_configured","usable":local_text,"tools":["main_chat","admin_assistant"],"note":"Local-only GGUF inference. No external AI API or API-key fallback."},
         {"id":"titan_vision","name":"TITAN vision and multi-image understanding","status":"configured" if capabilities["image_understanding"] else "not_configured","usable":capabilities["image_understanding"],"tools":["main_chat"],"note":"Local Qwen vision model; not connected to product tools."},
         {"id":"titan_audio_input","name":"TITAN speech transcription","status":"configured" if capabilities["audio_input"] else "not_configured","usable":capabilities["audio_input"],"tools":["main_chat"],"note":"Local faster-whisper model."},
         {"id":"titan_audio_output","name":"TITAN Persian speech synthesis","status":"configured" if capabilities["audio_output"] else "not_configured","usable":capabilities["audio_output"],"tools":["main_chat"],"note":"Local Piper-compatible Persian VITS ONNX model."},
