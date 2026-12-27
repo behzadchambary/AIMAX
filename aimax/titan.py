@@ -90,7 +90,7 @@ def titan_status(config):
     if not base:
         base = os.getenv("AIMAX_AI_BASE_URL", "").strip()
         model = model or os.getenv("AIMAX_AI_MODEL", "").strip()
-    provider_ready = bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text") or (base and model))
+    provider_ready = bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text"))
     return {
         "engine": "AIMAX TITAN",
         "architecture": "capability_aware_multi_provider_orchestrator",
