@@ -17,7 +17,7 @@ Production mode is `AIMAX_TITAN_ENGINE=self_hosted`. In this mode:
 - No AI API key is read or sent. No remote inference endpoint is called.
 - The external provider router has been removed from the TITAN code path and its module is no longer part of the application. No API-key fallback exists.
 
-Model artifact downloads are a separate provisioning operation. `tools/download_titan_models.py` downloads public model files without a token. Downloading weights is not remote inference. Review model licenses, acceptable use, model provenance and checksums before commercial use. Gated repositories are not supported by the no-token downloader.
+Model artifact downloads are a separate provisioning operation. `tools/download_titan_models.py` downloads public model files without a token. Downloading weights is not remote inference. Review model licenses, acceptable use, model provenance and checksums before commercial use. Stable Audio commercial use requires registration; its Community License is limited to organizations below USD 1M annual revenue and restricts using its outputs to train competing foundation models. Gated repositories are not supported by the no-token downloader.
 
 ## Model directories and environment
 
