@@ -55,7 +55,7 @@ def modality_status() -> dict:
     dependencies = {
         "vision": ("torch", "transformers", "PIL"),
         "transcription": ("torch", "faster_whisper"),
-        "speech": ("piper", "onnxruntime", "numpy"),
+        "speech": ("piper_tts", "onnxruntime", "numpy"),
         "image_generation": ("torch", "diffusers", "safetensors"),
         "music_generation": ("torch", "stable_audio_3", "soundfile"),
     }
@@ -192,7 +192,7 @@ def synthesize_speech(text: str, voice: str = "") -> tuple[bytes, str, str]:
         raise ValueError("متن گفتار باید بین ۱ تا ۸۰۰۰ نویسه باشد.")
     path = _model_path("AIMAX_TITAN_TTS_MODEL_PATH")
     def loader(model_path):
-        from piper import PiperVoice
+        from piper_tts import PiperVoice
         if model_path.is_dir():
             candidates = [model_path / "onnx" / "model.onnx", model_path / "model.onnx"]
             model_file = next((item for item in candidates if item.is_file()), None)
@@ -214,8 +214,10 @@ def synthesize_speech(text: str, voice: str = "") -> tuple[bytes, str, str]:
         if not 0 <= speaker_id < max(1, speaker_count):
             speaker_id = 0
         buffer = io.BytesIO()
+        from piper_tts import SynthesisConfig
+        synthesis_config = SynthesisConfig(speaker_id=speaker_id)
         with _inference_lock("tts"), wave.open(buffer, "wb") as wav_file:
-            synthesizer.synthesize(text, wav_file, speaker_id=speaker_id)
+            synthesizer.synthesize_wav(text, wav_file, syn_config=synthesis_config)
         return buffer.getvalue(), "audio/wav", path.name
     except Exception as exc:
         raise LocalModalityError("تولید گفتار فارسی با مدل محلی ناموفق بود.") from exc
