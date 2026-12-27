@@ -142,7 +142,7 @@ def analyze_images(prompt: str, images: list[str]) -> tuple[str, str]:
         decoded = [_decode_image(item) for item in images[:6]]
         # Prefer the model's native chat template when provided (Qwen/LLaVA family).
         messages = [{"role": "user", "content": [{"type": "text", "text": prompt}] +
-                     [{"type": "image", "image": image} for image in decoded]}]
+                     [{"type": "image"} for _ in decoded]}]
         if hasattr(processor, "apply_chat_template"):
             rendered = processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
             inputs = processor(text=rendered, images=decoded, return_tensors="pt")
