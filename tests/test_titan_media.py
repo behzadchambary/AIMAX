@@ -1,5 +1,11 @@
 import pytest
 
+@pytest.fixture(autouse=True)
+def legacy_media_transport_tests(monkeypatch):
+    monkeypatch.setenv("AIMAX_TITAN_ENGINE", "hybrid")
+
+import pytest
+
 from aimax.titan_media import (
     MediaNotConfigured, MediaProviderError, transcribe_audio, synthesize_speech,
 )
