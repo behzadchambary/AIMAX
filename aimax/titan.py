@@ -96,8 +96,8 @@ def titan_status(config):
         "architecture": "capability_aware_multi_provider_orchestrator",
         "provider_routing": provider_status(),
         "provider_configured": provider_ready,
-        "runtime": runtime,
-        "model_configured": bool(model),
+        "runtime": "multi_provider" if provider_status()["configured_count"] > 1 or os.getenv("AIMAX_TITAN_PROVIDERS_JSON", "").strip() else runtime,
+        "model_configured": provider_ready,
         "modes": ["main_chat", "28_tool_specialists_shared_brain", "admin_assistant_shared_brain"],
         "execution_engines_connected": False,
         "capabilities": {
@@ -118,7 +118,7 @@ def titan_status(config):
             "file_creation": False
         },
         "note": (
-            "Text reasoning uses the configured OpenAI-compatible local or cloud model. "
-            "Image analysis and document extraction are integrated. Audio, speech, video frame analysis and realtime are enabled only when their explicit provider settings are present. Image/music generation require dedicated generation adapters."
+            "TITAN routes each request to a configured provider with the required modality, in priority order, and fails over on transient provider failures. "
+            "Only explicitly configured capabilities are advertised; media adapters still require compatible endpoints."
         )
     }
