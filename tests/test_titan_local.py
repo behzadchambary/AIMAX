@@ -3,7 +3,8 @@ import types
 
 import pytest
 
-from aimax.titan_local import local_model_configured, local_chat_completion, LocalModelNotConfigured\nfrom aimax.titan_local_media import LocalModalityNotConfigured
+from aimax.titan_local import local_model_configured, local_chat_completion, LocalModelNotConfigured
+from aimax.titan_local_media import LocalModalityNotConfigured
 
 
 def test_local_runtime_requires_an_existing_absolute_model_file(monkeypatch, tmp_path):
