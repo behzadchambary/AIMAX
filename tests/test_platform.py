@@ -76,7 +76,7 @@ def test_provider_missing_is_reported_not_fabricated(client):
         "tool_id": "game_studio", "prompt": "Build a 3D horror game"
     })
     assert response.status_code == 503
-    assert response.get_json()["error"] == "provider_not_configured"
+    assert response.get_json()["error"] == "specialist_engine_not_configured"
 
 
 def test_owner_bootstrap_requires_render_email_and_secret(client, monkeypatch):
