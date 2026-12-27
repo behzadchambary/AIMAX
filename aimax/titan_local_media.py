@@ -64,6 +64,18 @@ def modality_status() -> dict:
         raw = os.getenv(env_name, "").strip()
         path = Path(raw).expanduser() if raw else None
         files_present = bool(path and path.is_absolute() and path.exists())
+        if files_present and key == "vision":
+            files_present = path.is_dir() and (path / "config.json").is_file() and any(path.rglob("*.safetensors"))
+        elif files_present and key == "transcription":
+            files_present = path.is_dir() and (path / "config.json").is_file() and (path / "model.bin").is_file()
+        elif files_present and key == "speech":
+            files_present = path.is_dir() and (path / "config.json").is_file() and (path / "onnx" / "model.onnx").is_file()
+        elif files_present and key == "image_generation":
+            files_present = path.is_dir() and (path / "model_index.json").is_file()
+        elif files_present and key == "music_generation":
+            hf_home = Path(os.getenv("HF_HOME", str(path))).expanduser()
+            cache = hf_home / "hub" / "models--stabilityai--stable-audio-3-small-music" / "snapshots"
+            files_present = cache.is_dir() and any(cache.iterdir())
         packages_ready = all(importlib.util.find_spec(package) is not None for package in dependencies[key])
         status[key] = files_present and packages_ready
     status["device"] = _device()
