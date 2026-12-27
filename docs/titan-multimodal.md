@@ -10,6 +10,8 @@ Set secrets and provider endpoints in Render Environment, never in Git:
 - `AIMAX_TITAN_TRANSCRIPTION_URL`, `AIMAX_TITAN_TRANSCRIPTION_MODEL`: multipart OpenAI-compatible audio transcription endpoint.
 - `AIMAX_TITAN_SPEECH_URL`, `AIMAX_TITAN_SPEECH_MODEL`, optional `AIMAX_TITAN_SPEECH_VOICE`: speech endpoint returning audio bytes.
 - `AIMAX_TITAN_REALTIME_URL`, `AIMAX_TITAN_REALTIME_MODEL`: endpoint implementing the ephemeral realtime client-secret contract.
+- `AIMAX_TITAN_IMAGE_URL`, `AIMAX_TITAN_IMAGE_MODEL`: image-generation endpoint returning `data[0].b64_json`.
+- `AIMAX_TITAN_MUSIC_URL`, `AIMAX_TITAN_MUSIC_MODEL`: music-generation endpoint returning audio bytes or `audio_base64` JSON.
 - `FFMPEG_PATH`: optional absolute path to the FFmpeg executable. FFmpeg must be installed in the runtime image for video frame sampling.
 
 The audio and realtime endpoints are explicit provider contracts. Verify request/response compatibility with the chosen provider before enabling them. Never expose the long-lived provider API key to the browser; the realtime endpoint must return a short-lived client secret.
