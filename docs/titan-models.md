@@ -8,7 +8,7 @@ This is the initial candidate stack for the first real AIMAX-owned inference nod
 | Vision / multi-image | `Qwen/Qwen3-VL-8B-Instruct` | Apache 2.0 | Transformers image-text model; supports image understanding and video-oriented visual reasoning. Validate the exact processor/template and VRAM use. |
 | Audio transcription | `Systran/faster-whisper-large-v3` | MIT | CTranslate2 model card lists 100 languages; model files are about 3.09 GB. |
 | Persian speech output | `alifthi/persian-TTS` | CC BY 4.0; attribution required | Persian VITS, 7 speakers, 22.05 kHz. Uses Piper-compatible ONNX and espeak-ng Persian phonemization. Keep the required credit line and review model limitations. |
-| Image generation | `black-forest-labs/FLUX.1-schnell` | Apache 2.0 | 12B image model, 1–4 steps. The Hugging Face repository is gated and requires accepting its access terms; the no-token downloader will not bypass that gate. Use only after access is granted and model files are staged locally. |
+| Image generation | `black-forest-labs/FLUX.2-klein-4B` | Apache 2.0 | 4B image model, four-step generation/editing, Apache 2.0, and roughly 13 GB VRAM for the published configuration. It is suitable for local commercial deployment under Apache 2.0. |
 | Music generation | `stabilityai/stable-audio-3-small-music` | Stability AI Community License | 433M parameters, up to 120 seconds. Community commercial use is free below USD 1M annual revenue; above that threshold an Enterprise license is required. Review the current license and register if required. |
 
 ## Provisioning commands
@@ -20,11 +20,11 @@ python tools/download_titan_models.py --role text --repo-id Qwen/Qwen3-8B-GGUF
 python tools/download_titan_models.py --role vision --repo-id Qwen/Qwen3-VL-8B-Instruct
 python tools/download_titan_models.py --role whisper --repo-id Systran/faster-whisper-large-v3
 python tools/download_titan_models.py --role tts --repo-id alifthi/persian-TTS
-python tools/download_titan_models.py --role image --repo-id black-forest-labs/FLUX.1-schnell
+python tools/download_titan_models.py --role image --repo-id black-forest-labs/FLUX.2-klein-4B
 python tools/download_titan_models.py --role music --repo-id stabilityai/stable-audio-3-small-music --destination ./models/hf-cache/hub
 ```
 
-The FLUX repository is gated: accept its access terms in a browser first. If you do not want to grant Hugging Face account access, select another license-reviewed local Diffusers checkpoint and configure the same image model path. Never paste an access token into the repository or application environment.
+The selected FLUX.2 Klein 4B weights are open under Apache 2.0. Keep inference local; the fact that the model publisher also offers hosted API endpoints does not mean AIMAX uses them.
 
 Expected local paths:
 - `models/text/Qwen3-8B-Q4_K_M.gguf`
@@ -38,7 +38,7 @@ The default text downloader filters the Q4_K_M file so it does not fetch every q
 
 ## Hardware sizing
 
-The combined model set is substantially larger than a normal web application. The 8B vision model, 12B image model, text model, audio models, KV cache, activations and concurrent requests all compete for memory. For a first all-capability single-node test, plan for a modern NVIDIA GPU with around 80 GB VRAM, 64–128 GB system RAM and at least 100 GB fast local NVMe. These are planning estimates, not a guaranteed minimum; exact requirements depend on quantization, dtype, context length, CPU offload and concurrency. The app serializes generation per modality but does not yet have a distributed GPU scheduler or a production job queue.
+The combined model set is substantially larger than a normal web application. The 8B vision model, 4B image model, text model, audio models, KV cache, activations and concurrent requests all compete for memory. For a first all-capability single-node test, plan for a modern NVIDIA GPU with around 80 GB VRAM, 64–128 GB system RAM and at least 100 GB fast local NVMe. These are planning estimates, not a guaranteed minimum; exact requirements depend on quantization, dtype, context length, CPU offload and concurrency. The app serializes generation per modality but does not yet have a distributed GPU scheduler or a production job queue.
 
 Stable Audio 3 Small-Music can run on CPU according to its project documentation; GPU remains available for other models. The Persian TTS adapter can use ONNX Runtime CUDA when that provider is installed, otherwise it uses CPU.
 
