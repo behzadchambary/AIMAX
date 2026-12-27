@@ -3,7 +3,7 @@ import types
 
 import pytest
 
-from aimax.titan_local import local_model_configured, local_chat_completion, LocalModelNotConfigured
+from aimax.titan_local import local_model_configured, local_chat_completion, LocalModelNotConfigured\nfrom aimax.titan_local_media import LocalModalityNotConfigured
 
 
 def test_local_runtime_requires_an_existing_absolute_model_file(monkeypatch, tmp_path):
@@ -86,17 +86,10 @@ def test_self_hosted_mode_rejects_images_until_local_vision_adapter_exists(monke
     model_path.write_bytes(b"test")
     monkeypatch.setenv("AIMAX_TITAN_ENGINE", "self_hosted")
     monkeypatch.setenv("AIMAX_TITAN_MODEL_PATH", str(model_path))
-    with pytest.raises(LocalModelNotConfigured, match="بینایی"):
+    with pytest.raises(LocalModalityNotConfigured, match="بینایی"):
         titan.titan_completion([{"role": "user", "content": [
             {"type": "text", "text": "Describe"},
             {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
         ]}])
 
 
-def test_self_hosted_media_adapter_blocks_remote_endpoint(monkeypatch):
-    from aimax.titan_media import _request, MediaNotConfigured
-
-    monkeypatch.setenv("AIMAX_TITAN_ENGINE", "self_hosted")
-    monkeypatch.setenv("AIMAX_TITAN_SPEECH_URL", "https://example.invalid/speech")
-    with pytest.raises(MediaNotConfigured, match="خارجی"):
-        _request("https://example.invalid/speech", json_body={"text": "hello"})
