@@ -69,7 +69,7 @@ def _provider_definitions():
             except (TypeError, ValueError):
                 continue
             providers.append({
-                "id": provider_id, "base_url": base, "model": model, "key": key,
+                "id": provider_id, "base_url": base, "model": model, "key": key, "runtime": runtime,
                 "priority": priority,
                 "capabilities": {str(x).lower() for x in capabilities if isinstance(x, str)},
                 "timeout": timeout,
@@ -96,7 +96,7 @@ def _provider_definitions():
     if _truthy("AIMAX_TITAN_VISION_ENABLED"):
         capabilities.add("vision")
     return [{
-        "id": "legacy-primary", "base_url": base, "model": model, "key": key,
+        "id": "legacy-primary", "base_url": base, "model": model, "key": key, "runtime": runtime,
         "priority": 100, "capabilities": capabilities,
         "timeout": max(5, min(int(os.getenv("AIMAX_TITAN_TIMEOUT_SECONDS", "90")), 300)),
     }]
@@ -118,7 +118,7 @@ def provider_status():
         "configured_count": len(providers),
         "providers": [{
             "id": item["id"], "model": item["model"], "priority": item["priority"],
-            "runtime": "self_hosted" if (urlparse(item["base_url"]).hostname or "").lower() in {"localhost", "127.0.0.1", "::1"} or (urlparse(item["base_url"]).hostname or "").endswith(".internal") else "remote",
+            "runtime": "self_hosted" if item.get("runtime") == "local" or (urlparse(item["base_url"]).hostname or "").lower() in {"localhost", "127.0.0.1", "::1"} or (urlparse(item["base_url"]).hostname or "").endswith(".internal") else "remote",
             "capabilities": sorted(item["capabilities"]),
             "credential_configured": bool(item["key"]),
         } for item in providers],
