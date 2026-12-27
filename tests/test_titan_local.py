@@ -61,6 +61,8 @@ def test_self_hosted_titan_never_uses_provider_router(monkeypatch, tmp_path):
 
 def test_self_hosted_status_hides_all_external_providers_and_modalities(monkeypatch, tmp_path):
     from aimax.titan import titan_status
+    import aimax.titan_local as local_runtime
+    monkeypatch.setattr(local_runtime, "_runtime_available", lambda: True)
 
     model_path = tmp_path / "local.gguf"
     model_path.write_bytes(b"test")
