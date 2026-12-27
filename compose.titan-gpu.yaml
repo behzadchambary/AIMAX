@@ -1,4 +1,20 @@
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: aimax-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aimax}
+      POSTGRES_USER: ${POSTGRES_USER:-aimax}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env.titan-gpu}
+    volumes:
+      - aimax-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aimax} -d ${POSTGRES_DB:-aimax}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   aimax-titan-gpu:
     build:
       context: .
@@ -7,12 +23,19 @@ services:
     container_name: aimax-titan-gpu
     restart: unless-stopped
     init: true
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:10000:10000"
     env_file:
       - .env.titan-gpu
     environment:
       AIMAX_TITAN_ENGINE: self_hosted
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      STORAGE_PROVIDER: local
       AIMAX_TITAN_MODEL_PATH: /models/text/model.gguf
       AIMAX_TITAN_VISION_MODEL_PATH: /models/vision
       AIMAX_TITAN_WHISPER_MODEL_PATH: /models/whisper
@@ -35,3 +58,6 @@ services:
     shm_size: "8gb"
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  aimax-postgres-data:
