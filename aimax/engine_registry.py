@@ -30,8 +30,8 @@ def engine_status(config, database_dialect):
         {"id":"website_scaffold","name":"Website project scaffolding","status":"requires_generation_pipeline","usable":False,"tools":["website_builder"],"note":"A dedicated website builder engine, file-generation, archive and preview pipeline is still required."},
         {"id":"android_build","name":"Android APK build","status":"not_configured","usable":False,"tools":["app_builder","game_studio"],"note":"No independent Android build worker or SDK is configured."},
         {"id":"game_build","name":"Game project build","status":"not_configured","usable":False,"tools":["game_studio"],"note":"No independent game-engine build worker is configured."},
-        {"id":"image_studio","name":"Image Studio engine","status":"not_configured","usable":False,"tools":["image_studio"],"note":"Image Studio must use its own engine, separate from TITAN chat image generation."},
-        {"id":"video_studio","name":"Video Studio engine","status":"not_configured","usable":False,"tools":["video_studio"],"note":"No independent video-generation engine is configured."},
+        {"id":"image_generation","name":"Image Studio generation engine","status":"not_configured","usable":False,"tools":["image_studio"],"note":"Image Studio must use its own engine, separate from TITAN chat image generation."},
+        {"id":"video_generation","name":"Video Studio generation engine","status":"not_configured","usable":False,"tools":["video_studio"],"note":"No independent video-generation engine is configured."},
         {"id":"private_storage","name":"Private object storage","status":"configured" if storage else "not_configured","usable":storage,"tools":["product_tools"],"note":"Required for durable generated assets and project files."},
         {"id":"database","name":"Database","status":"postgresql_configured" if database_dialect=="postgresql" else "sqlite_nonproduction","usable":database_dialect=="postgresql","tools":["platform"],"note":"SQLite is suitable for local development, not durable multi-user production storage."},
     ]
