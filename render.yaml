@@ -22,56 +22,22 @@ services:
         sync: false
       - key: AIMAX_OWNER_BOOTSTRAP_PASSWORD
         sync: false
-      - key: AIMAX_TITAN_RUNTIME
-        value: auto
-      - key: AIMAX_TITAN_BASE_URL
+      - key: AIMAX_TITAN_ENGINE
+        value: self_hosted
+      - key: AIMAX_TITAN_MODEL_PATH
         sync: false
-      - key: AIMAX_TITAN_API_KEY
-        sync: false
-      - key: AIMAX_TITAN_MODEL
-        sync: false
-      - key: AIMAX_TITAN_TIMEOUT_SECONDS
-        value: "90"
-      - key: AIMAX_TITAN_PROVIDERS_JSON
-        sync: false
-      - key: AIMAX_TITAN_PROVIDER_RETRIES
-        value: "2"
+      - key: AIMAX_TITAN_LOCAL_CONTEXT
+        value: "8192"
+      - key: AIMAX_TITAN_GPU_LAYERS
+        value: "0"
+      - key: AIMAX_TITAN_CPU_THREADS
+        value: "4"
+      - key: AIMAX_TITAN_BATCH_SIZE
+        value: "512"
       - key: AIMAX_TITAN_MAX_OUTPUT_TOKENS
         value: "4096"
       - key: AIMAX_TITAN_CONTEXT_CHAR_BUDGET
         value: "80000"
-      - key: AIMAX_TITAN_VISION_ENABLED
-        value: "false"
-      - key: AIMAX_TITAN_TRANSCRIPTION_URL
-        sync: false
-      - key: AIMAX_TITAN_TRANSCRIPTION_MODEL
-        sync: false
-      - key: AIMAX_TITAN_SPEECH_URL
-        sync: false
-      - key: AIMAX_TITAN_SPEECH_MODEL
-        sync: false
-      - key: AIMAX_TITAN_SPEECH_VOICE
-        value: alloy
-      - key: AIMAX_TITAN_REALTIME_URL
-        sync: false
-      - key: AIMAX_TITAN_REALTIME_MODEL
-        sync: false
-      - key: FFMPEG_PATH
-        sync: false
-      - key: AIMAX_TITAN_IMAGE_URL
-        sync: false
-      - key: AIMAX_TITAN_IMAGE_MODEL
-        sync: false
-      - key: AIMAX_TITAN_MUSIC_URL
-        sync: false
-      - key: AIMAX_TITAN_MUSIC_MODEL
-        sync: false
-      - key: AIMAX_AI_BASE_URL
-        sync: false
-      - key: AIMAX_AI_API_KEY
-        sync: false
-      - key: AIMAX_AI_MODEL
-        sync: false
       - key: AIMAX_VECTOR_SEARCH_ENABLED
         value: "false"
       - key: AIMAX_EMBEDDING_MODEL
