@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Run the fixed AIMAX TITAN quality smoke benchmark against configured providers.
+"""Run the AIMAX TITAN smoke benchmark against its selected inference runtime.
 
-This script sends prompts to real configured model endpoints and may incur costs.
-Use --confirm-cost deliberately. It records scores and latency, not prompt content.
+Self-hosted mode is the default and does not call external inference APIs.
+The benchmark consumes local compute and requires explicit confirmation.
 """
 import argparse
 import json
+import os
 import statistics
 import sys
 import time
@@ -14,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from aimax.titan import titan_completion, titan_status
 from aimax.providers import chat_completion, provider_status, ProviderError, ProviderNotConfigured
 
 
@@ -26,27 +28,42 @@ def percentile(values, fraction):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AIMAX TITAN provider benchmark")
-    parser.add_argument("--provider", help="Run one configured provider ID; default: all")
-    parser.add_argument("--confirm-cost", action="store_true", help="Confirm that real model calls and possible costs are intended")
+    parser = argparse.ArgumentParser(description="AIMAX TITAN local/legacy benchmark")
+    parser.add_argument("--provider", help="Legacy hybrid mode only: run one configured provider ID")
+    parser.add_argument("--confirm-cost", action="store_true", help="Confirm local compute use or legacy provider charges")
     parser.add_argument("--report", default="titan-eval-report.json", help="Output report path")
     args = parser.parse_args()
     if not args.confirm_cost:
-        parser.error("Pass --confirm-cost to authorize live model calls.")
-    configured = provider_status()["providers"]
-    selected = [p for p in configured if "text" in p["capabilities"] and (not args.provider or p["id"] == args.provider)]
-    if not selected:
-        parser.error("No matching configured TITAN provider was found.")
+        parser.error("Pass --confirm-cost to authorize model inference.")
+
+    self_hosted = os.getenv("AIMAX_TITAN_ENGINE", "self_hosted").strip().lower() == "self_hosted"
+    if self_hosted:
+        status = titan_status({})
+        if not status["model_configured"]:
+            parser.error("The local TITAN GGUF model and llama.cpp runtime are not both installed/configured.")
+        selected = [{
+            "id": "local-self-hosted",
+            "model": Path(os.environ["AIMAX_TITAN_MODEL_PATH"]).name,
+        }]
+    else:
+        configured = provider_status()["providers"]
+        selected = [p for p in configured if "text" in p["capabilities"] and (not args.provider or p["id"] == args.provider)]
+        if not selected:
+            parser.error("No matching legacy TITAN provider was found.")
+
     cases_path = ROOT / "evals" / "titan" / "benchmark.jsonl"
     cases = [json.loads(line) for line in cases_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    report = {"benchmark": "aimax-titan-smoke-v1", "case_count": len(cases), "providers": []}
+    report = {"benchmark": "aimax-titan-smoke-v2", "runtime": "self_hosted" if self_hosted else "legacy_hybrid", "case_count": len(cases), "providers": []}
     failed = False
     for provider in selected:
         results, latencies = [], []
         for case in cases:
             started = time.perf_counter()
             try:
-                answer, model = chat_completion(case["messages"], provider_id=provider["id"])
+                if self_hosted:
+                    answer, model = titan_completion(case["messages"])
+                else:
+                    answer, model = chat_completion(case["messages"], provider_id=provider["id"])
                 elapsed = (time.perf_counter() - started) * 1000
                 latencies.append(elapsed)
                 normalized = answer.casefold()
