@@ -15,6 +15,8 @@ def _auth_headers():
     return {"Authorization":f"Bearer {key}"} if key else {}
 
 def _request(url, *, json_body=None, data=None, files=None, timeout=120):
+    if os.getenv("AIMAX_TITAN_ENGINE", "hybrid").strip().lower() == "self_hosted":
+        raise MediaNotConfigured("در حالت خودمیزبان، سرویس چندرسانه‌ای خارجی مسدود است؛ آداپتور محلی این قابلیت هنوز نصب نشده است.")
     if not url or not url.startswith(("https://","http://")):
         raise MediaNotConfigured("آدرس سرویس چندرسانه‌ای در تنظیمات سرور تعریف نشده است.")
     try:
