@@ -9,7 +9,7 @@ import os
 import threading
 from pathlib import Path
 
-from .providers import ProviderNotConfigured, ProviderError
+from .titan_errors import ProviderNotConfigured, ProviderError
 
 _lock = threading.Lock()
 _runtime = None
