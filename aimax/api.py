@@ -676,6 +676,7 @@ def chat():
     knowledge=relevant_knowledge(message)
     if knowledge:
         messages.append({"role":"system","content":knowledge_context(knowledge)})
+    messages.append({"role":"user","content":message})
     previous=ChatMessage.query.filter(ChatMessage.conversation_id==conversation.id,ChatMessage.user_id==current_user.id,ChatMessage.id!=user_message.id).order_by(ChatMessage.created_at.desc()).limit(20).all()
     for item in reversed(previous):
         messages.append({"role":item.role,"content":item.content[:6000]})
