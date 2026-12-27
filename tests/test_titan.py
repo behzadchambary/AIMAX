@@ -87,3 +87,29 @@ def test_titan_rejects_unsafe_image_urls(monkeypatch):
             {"type": "image_url", "image_url": {"url": "file:///etc/passwd"}},
         ],
     }])
+
+
+def test_titan_bounds_old_context_but_preserves_system_and_latest_turn(monkeypatch):
+    from aimax.titan import _bound_context
+    monkeypatch.setenv("AIMAX_TITAN_CONTEXT_CHAR_BUDGET", "8000")
+    messages = [
+        {"role":"system","content":"policy"},
+        {"role":"user","content":"old-" + "x"*6000},
+        {"role":"assistant","content":"old-answer-" + "y"*6000},
+        {"role":"user","content":"latest question"},
+    ]
+    bounded = _bound_context(messages)
+    assert bounded[0] == messages[0]
+    assert bounded[-1] == messages[-1]
+    assert len(bounded) < len(messages)
+
+
+def test_titan_keeps_image_blocks_when_bounding_text_context(monkeypatch):
+    from aimax.titan import _bound_context
+    monkeypatch.setenv("AIMAX_TITAN_CONTEXT_CHAR_BUDGET", "8000")
+    image = {"role":"user","content":[
+        {"type":"text","text":"Describe this"},
+        {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}},
+    ]}
+    bounded = _bound_context([{"role":"system","content":"policy"},image])
+    assert bounded[-1]["content"][1]["type"] == "image_url"
