@@ -74,7 +74,7 @@ def test_self_hosted_status_hides_all_external_providers_and_modalities(monkeypa
     status = titan_status({"AI_PROVIDER_CONFIGURED": True})
     assert status["architecture"] == "native_self_hosted_multimodal_runtime"
     assert status["provider_routing"]["configured_count"] == 0
-    assert status["provider_routing"]["routing"] == "disabled_by_self_hosted_policy"
+    assert status["provider_routing"]["routing"] == "permanently_disabled"
     assert status["capabilities"]["text_reasoning"] is True
     assert status["capabilities"]["image_understanding"] is False
     assert status["capabilities"]["audio_input"] is False
