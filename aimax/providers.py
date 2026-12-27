@@ -1,28 +1,70 @@
+"""Provider transport for the single AIMAX TITAN reasoning engine.
+
+Supports OpenAI-compatible cloud endpoints and local inference servers. The
+legacy AIMAX_AI_* variables remain supported for backwards compatibility.
+"""
 import os
+from urllib.parse import urlparse
+
 import requests
+
 
 class ProviderNotConfigured(RuntimeError):
     pass
 
+
 class ProviderError(RuntimeError):
     pass
 
+
+def _setting(primary, legacy=""):
+    return os.getenv(primary, "").strip() or (os.getenv(legacy, "").strip() if legacy else "")
+
+
 def chat_completion(messages, temperature=0.7):
-    base = os.getenv("AIMAX_AI_BASE_URL", "").strip().rstrip("/")
-    key = os.getenv("AIMAX_AI_API_KEY", "").strip()
-    model = os.getenv("AIMAX_AI_MODEL", "").strip()
-    if not (base and key and model):
-        raise ProviderNotConfigured("ارائه‌دهنده هوش مصنوعی هنوز تنظیم نشده است. متغیرهای AIMAX_AI_BASE_URL، AIMAX_AI_API_KEY و AIMAX_AI_MODEL را در تنظیمات سرور وارد کنید.")
+    base = _setting("AIMAX_TITAN_BASE_URL", "AIMAX_AI_BASE_URL").rstrip("/")
+    key = _setting("AIMAX_TITAN_API_KEY", "AIMAX_AI_API_KEY")
+    model = _setting("AIMAX_TITAN_MODEL", "AIMAX_AI_MODEL")
+    runtime = os.getenv("AIMAX_TITAN_RUNTIME", "auto").strip().lower() or "auto"
+    if not (base and model):
+        raise ProviderNotConfigured(
+            "موتور متنی TITAN پیکربندی نشده است. نشانی مدل و نام مدل را با "
+            "AIMAX_TITAN_BASE_URL و AIMAX_TITAN_MODEL در تنظیمات سرور وارد کنید."
+        )
+    parsed = urlparse(base)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ProviderError("نشانی سرویس TITAN معتبر نیست.")
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    is_local = parsed.hostname.lower() in local_hosts
+    if runtime == "local" and not is_local:
+        raise ProviderError("در حالت local، نشانی مدل باید به سرویس محلی اشاره کند.")
+    if runtime not in {"auto", "local", "cloud"}:
+        raise ProviderError("AIMAX_TITAN_RUNTIME باید auto، local یا cloud باشد.")
+    if not key and not is_local:
+        raise ProviderNotConfigured("کلید دسترسی برای سرویس ابری TITAN تنظیم نشده است.")
     url = base if base.endswith("/chat/completions") else base + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     try:
-        response = requests.post(url, headers={"Authorization": f"Bearer {key}", "Content-Type":"application/json"}, json={"model":model,"messages":messages,"temperature":temperature}, timeout=(10,90))
+        timeout = max(5, min(int(os.getenv("AIMAX_TITAN_TIMEOUT_SECONDS", "90")), 300))
+        response = requests.post(
+            url,
+            headers=headers,
+            json={"model": model, "messages": list(messages), "temperature": temperature},
+            timeout=(10, timeout),
+        )
         response.raise_for_status()
         data = response.json()
         answer = data["choices"][0]["message"]["content"]
+        if isinstance(answer, list):
+            answer = "".join(
+                part.get("text", "") for part in answer if isinstance(part, dict)
+            )
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("Empty provider response")
         return answer.strip(), model
     except requests.RequestException as exc:
-        raise ProviderError("اتصال به ارائه‌دهنده هوش مصنوعی ناموفق بود.") from exc
+        raise ProviderError("اتصال به سرویس مدل TITAN ناموفق بود.") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise ProviderError("پاسخ ارائه‌دهنده هوش مصنوعی معتبر نیست.") from exc
+        raise ProviderError("پاسخ سرویس مدل TITAN معتبر نیست.") from exc
