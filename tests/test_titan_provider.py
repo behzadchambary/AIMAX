@@ -98,3 +98,19 @@ def test_invalid_provider_pool_fails_closed(monkeypatch):
     assert providers.provider_configured("text") is False
     with pytest.raises(ProviderNotConfigured):
         providers.chat_completion([{"role":"user","content":"hello"}])
+
+
+def test_provider_pool_can_target_a_specific_provider(monkeypatch):
+    import json
+    import aimax.providers as providers
+    monkeypatch.setenv("AIMAX_TITAN_PROVIDERS_JSON", json.dumps([
+        {"id":"one","base_url":"http://one.internal/v1","model":"model-one","runtime":"local","capabilities":["text"]},
+        {"id":"two","base_url":"http://two.internal/v1","model":"model-two","runtime":"local","capabilities":["text"]},
+    ]))
+    calls=[]
+    monkeypatch.setattr(providers.requests, "post", lambda url, **kwargs: (calls.append(url) or FakeResponse()))
+    answer, model=providers.chat_completion([{"role":"user","content":"test"}],provider_id="two")
+    assert model=="model-two"
+    assert calls==["http://two.internal/v1/chat/completions"]
+    with pytest.raises(ProviderNotConfigured):
+        providers.chat_completion([{"role":"user","content":"test"}],provider_id="missing")
