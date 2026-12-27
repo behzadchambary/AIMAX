@@ -42,8 +42,8 @@ def test_titan_status_never_advertises_missing_local_modalities(monkeypatch):
     status = titan_status({"AI_PROVIDER_CONFIGURED": True})
     assert status["engine"] == "AIMAX TITAN"
     assert status["architecture"] == "native_self_hosted_multimodal_runtime"
-    assert status["provider_configured"] is False
-    assert status["provider_routing"]["configured_count"] == 0
+    assert status["external_ai_services_enabled"] is False
+    assert status["api_keys_required"] is False
     assert status["modes"] == ["main_chat", "admin_assistant"]
     assert status["capabilities"]["text_reasoning"] is True
     assert status["capabilities"]["programming_assistance"] is True
