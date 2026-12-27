@@ -42,7 +42,7 @@ def create_app(test_config=None):
         REMEMBER_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production" or bool(os.getenv("RENDER")),
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV")=="production" or bool(os.getenv("RENDER")),
-        AI_PROVIDER_CONFIGURED=local_model_configured(),
+        AIMAX_TITAN_LOCAL_MODEL_CONFIGURED=local_model_configured(),
         MAX_CONTENT_LENGTH=25*1024*1024,
     )
     if test_config:
@@ -71,7 +71,7 @@ def create_app(test_config=None):
         dialect=db.engine.dialect.name
         storage_configured=all(os.getenv(key) for key in ("AIMAX_S3_ENDPOINT_URL","AIMAX_S3_BUCKET","AIMAX_S3_ACCESS_KEY_ID","AIMAX_S3_SECRET_ACCESS_KEY"))
         status["object_storage"]="configured" if storage_configured else "not_configured"
-        status["ai_provider"]="configured" if app.config["AI_PROVIDER_CONFIGURED"] else "not_configured"
+        status["titan_local_model"]="configured" if app.config["AIMAX_TITAN_LOCAL_MODEL_CONFIGURED"] else "not_configured"
         status["ai_runtime"]="self_hosted"
         status["database_engine"]=dialect
         status["persistent_database_configured"]=dialect=="postgresql"
@@ -87,7 +87,7 @@ def create_app(test_config=None):
         if status["database_engine"]=="sqlite" and os.getenv("RENDER"): warnings.append("sqlite_on_render_ephemeral_storage")
         if not status["persistent_database_configured"]: warnings.append("persistent_postgresql_not_configured")
         if status["object_storage"]!="configured": warnings.append("private_object_storage_not_configured")
-        if status["ai_provider"]!="configured": warnings.append("ai_provider_not_configured")
+        if status["titan_local_model"]!="configured": warnings.append("titan_local_model_not_configured")
         return jsonify({"ok":True,"live":True,"service":"AIMAX","dependencies":status,"warnings":warnings}),200
 
     @app.get("/api/ready")
