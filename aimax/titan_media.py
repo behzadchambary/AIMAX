@@ -3,7 +3,7 @@
 Adapters use explicit OpenAI-compatible endpoints and disclose missing services.
 """
 from __future__ import annotations
-import base64, os, subprocess, tempfile
+import base64, os, subprocess, tempfile, shutil
 from pathlib import Path
 import requests
 
@@ -51,7 +51,7 @@ def extract_video_frames(data: bytes, filename: str, max_frames: int=6) -> list[
         source=Path(directory)/("input"+(Path(filename).suffix.lower() or ".mp4")); source.write_bytes(data)
         pattern=str(Path(directory)/"frame-%02d.jpg")
         try:
-            subprocess.run(["ffmpeg","-nostdin","-v","error","-i",str(source),"-vf","fps=1/5,scale=768:-2","-frames:v",str(frames),"-q:v","5",pattern],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=45)
+            subprocess.run([os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg") or "ffmpeg","-nostdin","-v","error","-i",str(source),"-vf","fps=1/5,scale=768:-2","-frames:v",str(frames),"-q:v","5",pattern],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=45)
         except FileNotFoundError as exc: raise MediaNotConfigured("برای درک ویدئو باید FFmpeg روی سرور نصب باشد.") from exc
         except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc: raise ValueError("خواندن فریم‌های ویدئو ناموفق بود؛ قالب ویدئو را بررسی کنید.") from exc
         paths=sorted(Path(directory).glob("frame-*.jpg"))
@@ -66,7 +66,7 @@ def extract_video_frames(data: bytes, filename: str, max_frames: int=6) -> list[
 def realtime_session() -> dict:
     url=os.getenv("AIMAX_TITAN_REALTIME_URL","").strip(); model=os.getenv("AIMAX_TITAN_REALTIME_MODEL","").strip()
     if not url or not model: raise MediaNotConfigured("مکالمه زنده فعال نیست؛ سرویس realtime در تنظیمات سرور تعریف نشده است.")
-    response=_request(url,json_body={"model":model,"voice":os.getenv("AIMAX_TITAN_SPEECH_VOICE","alloy")},timeout=30)
+    response=_request(url,json_body={"session":{"type":"realtime","model":model,"audio":{"output":{"voice":os.getenv("AIMAX_TITAN_SPEECH_VOICE","alloy")}}}},timeout=30)
     try:
         payload=response.json(); secret=(payload.get("client_secret") or {}).get("value")
         if not secret: raise ValueError("missing secret")
