@@ -55,8 +55,9 @@ def test_self_hosted_titan_never_uses_provider_router(monkeypatch, tmp_path):
     def forbidden(*args, **kwargs):
         raise AssertionError("external provider router must not be called")
 
+    import aimax.providers as legacy_router
     monkeypatch.setattr(titan, "local_chat_completion", local)
-    monkeypatch.setattr(titan, "chat_completion", forbidden)
+    monkeypatch.setattr(legacy_router, "chat_completion", forbidden)
     assert titan.titan_completion([{"role": "user", "content": "hello"}]) == ("local-only", "local.gguf")
 
 
@@ -71,7 +72,7 @@ def test_self_hosted_status_hides_all_external_providers_and_modalities(monkeypa
     monkeypatch.setenv("AIMAX_TITAN_MODEL_PATH", str(model_path))
     monkeypatch.setenv("AIMAX_TITAN_API_KEY", "must-not-be-used")
     status = titan_status({"AI_PROVIDER_CONFIGURED": True})
-    assert status["architecture"] == "native_self_hosted_model_runtime"
+    assert status["architecture"] == "native_self_hosted_multimodal_runtime"
     assert status["provider_routing"]["configured_count"] == 0
     assert status["provider_routing"]["routing"] == "disabled_by_self_hosted_policy"
     assert status["capabilities"]["text_reasoning"] is True
