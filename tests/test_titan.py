@@ -44,6 +44,7 @@ def test_titan_status_never_advertises_missing_local_modalities(monkeypatch):
     assert status["architecture"] == "native_self_hosted_multimodal_runtime"
     assert status["external_ai_services_enabled"] is False
     assert status["api_keys_required"] is False
+    assert status["gpu_execution"]["concurrency"] == 1
     assert status["modes"] == ["main_chat", "admin_assistant"]
     assert status["capabilities"]["text_reasoning"] is True
     assert status["capabilities"]["programming_assistance"] is True
