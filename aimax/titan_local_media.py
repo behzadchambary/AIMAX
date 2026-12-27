@@ -13,7 +13,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .providers import ProviderNotConfigured, ProviderError
+from .titan_errors import ProviderNotConfigured, ProviderError
 
 _lock = threading.RLock()
 _models = {}
