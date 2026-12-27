@@ -69,7 +69,7 @@ def modality_status() -> dict:
         elif files_present and key == "transcription":
             files_present = path.is_dir() and (path / "config.json").is_file() and (path / "model.bin").is_file()
         elif files_present and key == "speech":
-            files_present = path.is_dir() and (path / "config.json").is_file() and (path / "onnx" / "model.onnx").is_file()
+            files_present = path.is_dir() and (path / "onnx" / "model.onnx.json").is_file() and (path / "onnx" / "model.onnx").is_file()
         elif files_present and key == "image_generation":
             files_present = path.is_dir() and (path / "model_index.json").is_file()
         elif files_present and key == "music_generation":
@@ -198,10 +198,10 @@ def synthesize_speech(text: str, voice: str = "") -> tuple[bytes, str, str]:
             model_file = next((item for item in candidates if item.is_file()), None)
             if model_file is None:
                 model_file = next(iter(model_path.rglob("*.onnx")), None)
-            config_file = model_path / "config.json"
+            config_file = model_path / "onnx" / "model.onnx.json"
         else:
             model_file = model_path
-            config_file = Path(str(model_path) + ".json")
+            config_file = model_path.with_suffix(".onnx.json")
         if model_file is None or not model_file.is_file() or not config_file.is_file():
             raise LocalModalityNotConfigured("فایل مدل ONNX و config.json گفتار فارسی پیدا نشد.")
         import onnxruntime
