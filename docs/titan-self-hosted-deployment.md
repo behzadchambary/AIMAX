@@ -28,16 +28,16 @@ All paths must be absolute paths on the local inference host. Keep model weights
 | Text / reasoning | `AIMAX_TITAN_MODEL_PATH` | llama.cpp GGUF |
 | Vision / multi-image | `AIMAX_TITAN_VISION_MODEL_PATH` | Transformers vision-language model |
 | Audio transcription | `AIMAX_TITAN_WHISPER_MODEL_PATH` | faster-whisper / CTranslate2 |
-| Text to speech | `AIMAX_TITAN_TTS_MODEL_PATH` | Transformers text-to-audio pipeline |
+| Persian text to speech | `AIMAX_TITAN_TTS_MODEL_PATH` | Piper-compatible Persian VITS ONNX |
 | Image generation | `AIMAX_TITAN_IMAGE_MODEL_PATH` | Diffusers local text-to-image pipeline |
-| Music generation | `AIMAX_TITAN_MUSIC_MODEL_PATH` | Transformers MusicGen |
+| Music generation | `AIMAX_TITAN_MUSIC_MODEL_PATH` | Stable Audio 3 Small-Music local cache |
 
 Additional tuning:
 - `AIMAX_TITAN_LOCAL_CONTEXT`, `AIMAX_TITAN_GPU_LAYERS`, `AIMAX_TITAN_CPU_THREADS`, `AIMAX_TITAN_BATCH_SIZE`
 - `AIMAX_TITAN_WHISPER_COMPUTE_TYPE`
 - `FFMPEG_PATH`
 
-The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must support the Transformers `text-to-audio` pipeline. Image generation must be a Diffusers text-to-image pipeline. Music must be a Transformers MusicGen-compatible checkpoint. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
+The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must support the Transformers `text-to-audio` pipeline. Image generation must be a Diffusers text-to-image pipeline. Music uses the Stable Audio 3 Small-Music checkpoint staged in the local Hugging Face cache. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
 
 ## Provisioning public model artifacts
 
@@ -45,12 +45,12 @@ Install the model provisioning dependencies on a secure model staging machine:
 
 ```bash
 pip install -r requirements-titan-gpu.txt
-python tools/download_titan_models.py --role text --repo-id OWNER/PUBLIC-GGUF-REPO
-python tools/download_titan_models.py --role vision --repo-id OWNER/PUBLIC-VISION-REPO
+python tools/download_titan_models.py --role text --repo-id Qwen/Qwen3-8B-GGUF
+python tools/download_titan_models.py --role vision --repo-id Qwen/Qwen3-VL-8B-Instruct
 python tools/download_titan_models.py --role whisper --repo-id Systran/faster-whisper-large-v3
-python tools/download_titan_models.py --role tts --repo-id OWNER/PUBLIC-TTS-REPO
-python tools/download_titan_models.py --role image --repo-id OWNER/PUBLIC-DIFFUSERS-REPO
-python tools/download_titan_models.py --role music --repo-id facebook/musicgen-small
+python tools/download_titan_models.py --role tts --repo-id alifthi/persian-TTS
+python tools/download_titan_models.py --role image --repo-id black-forest-labs/FLUX.2-klein-4B
+python tools/download_titan_models.py --role music --repo-id stabilityai/stable-audio-3-small-music --destination ./models/hf-cache/hub
 ```
 
 These are command examples, not a declaration that all example model IDs have been validated for Persian, commercial licensing, model architecture, or the exact runtime adapter. Replace OWNER placeholders with models that have been license-reviewed and tested. MusicGen and many speech/image checkpoints have model-specific language, duration, output-quality and VRAM limits. Do not claim Persian TTS or frontier-level quality until measured on representative Persian prompts and human-reviewed samples.
@@ -90,7 +90,7 @@ The normal `render.yaml` web service is a CPU web deployment and does not provis
 - `live_voice` (full-duplex low-latency streaming/WebRTC) remains false. It is not advertised as complete.
 - Video analysis extracts sampled frames and the audio track locally, then combines local vision observations and local Whisper transcript. It does not claim to inspect every frame or infer audio when the file has no audio track.
 - Image and multi-image analysis run through the local vision model.
-- Music generation currently returns WAV. MP3/OGG encoding is not claimed until a local encoder path is added and tested.
+- Persian TTS uses a local Piper-compatible ONNX model and returns WAV. Stable Audio 3 Small-Music generates up to 120 seconds and currently returns WAV. MP3/OGG encoding is not claimed until a local encoder path is added and tested.
 
 ## Operational safety and quality gates
 
