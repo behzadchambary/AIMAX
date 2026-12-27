@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--role", required=True, choices=sorted(ROLES))
     parser.add_argument("--repo-id", required=True, help="Public Hugging Face model repository ID")
     parser.add_argument("--revision", default="main")
+    parser.add_argument("--include", action="append", default=None, help="Optional file glob to download; repeat for multiple globs")
     parser.add_argument("--destination", default=None, help="Defaults to ./models/<role>")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo_id):
@@ -39,8 +40,11 @@ def main():
             snapshot_download(repo_id=args.repo_id, revision=args.revision,
                               cache_dir=str(destination), token=False)
         else:
+            include = args.include
+            if include is None and args.role == "text":
+                include = ["*Q4_K_M.gguf"]
             snapshot_download(repo_id=args.repo_id, revision=args.revision,
-                              local_dir=str(destination), token=False)
+                              local_dir=str(destination), allow_patterns=include, token=False)
     except Exception as exc:
         parser.error(f"Model download failed. Check repository visibility, license and disk space: {exc}")
     print("Model files downloaded. Review the model license and run the local model smoke tests before enabling the role.")
