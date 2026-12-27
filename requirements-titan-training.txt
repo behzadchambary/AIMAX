@@ -1,0 +1,4 @@
+# Install on a dedicated training host; PyTorch must match its CUDA driver.
+transformers>=4.51,<5
+accelerate>=1.2,<2
+peft>=0.14,<1
