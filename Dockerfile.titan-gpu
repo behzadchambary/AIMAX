@@ -1,6 +1,6 @@
 # NVIDIA GPU runtime for the self-hosted AIMAX TITAN inference node.
 # Build on an NVIDIA Container Toolkit host with Docker BuildKit enabled.
-FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
