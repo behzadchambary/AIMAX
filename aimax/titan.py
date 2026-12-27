@@ -153,6 +153,7 @@ def titan_status(config=None):
         "modes": ["main_chat", "admin_assistant"],
         "execution_engines_connected": False,
         "local_modalities": modalities,
+        "gpu_execution": {"available": modalities["gpu_available"], "concurrency": 1, "policy": "serialized_single_node"},
         "capabilities": {
             "text_reasoning": text_ready,
             "programming_assistance": text_ready,
