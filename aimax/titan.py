@@ -112,8 +112,8 @@ def titan_status(config):
             "video_understanding": provider_ready and os.getenv("AIMAX_TITAN_VISION_ENABLED","false").lower() in {"1","true","yes"} and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
             "video_audio_understanding": False,
             "file_understanding": True,
-            "image_generation": False,
-            "music_generation": False,
+            "image_generation": bool(os.getenv("AIMAX_TITAN_IMAGE_URL") and os.getenv("AIMAX_TITAN_IMAGE_MODEL")),
+            "music_generation": bool(os.getenv("AIMAX_TITAN_MUSIC_URL") and os.getenv("AIMAX_TITAN_MUSIC_MODEL")),
             "file_creation": False
         },
         "note": (
