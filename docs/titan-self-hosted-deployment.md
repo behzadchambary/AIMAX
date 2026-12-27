@@ -37,7 +37,7 @@ Additional tuning:
 - `AIMAX_TITAN_WHISPER_COMPUTE_TYPE`
 - `FFMPEG_PATH`
 
-The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must support the Transformers `text-to-audio` pipeline. Image generation must be a Diffusers text-to-image pipeline. Music uses the Stable Audio 3 Small-Music checkpoint staged in the local Hugging Face cache. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
+The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must contain the local Persian Piper-compatible VITS ONNX graph and `config.json`. Image generation must be a Diffusers text-to-image pipeline. Music uses the Stable Audio 3 Small-Music checkpoint staged in the local Hugging Face cache. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
 
 ## Provisioning public model artifacts
 
@@ -53,7 +53,7 @@ python tools/download_titan_models.py --role image --repo-id black-forest-labs/F
 python tools/download_titan_models.py --role music --repo-id stabilityai/stable-audio-3-small-music --destination ./models/hf-cache/hub
 ```
 
-These are command examples, not a declaration that all example model IDs have been validated for Persian, commercial licensing, model architecture, or the exact runtime adapter. Replace OWNER placeholders with models that have been license-reviewed and tested. MusicGen and many speech/image checkpoints have model-specific language, duration, output-quality and VRAM limits. Do not claim Persian TTS or frontier-level quality until measured on representative Persian prompts and human-reviewed samples.
+These are the initial candidate model IDs recorded in `docs/titan-models.md`. Review the current licenses and model cards before provisioning. The Persian TTS model has a required attribution notice. Stable Audio 3 Community License commercial use is subject to its annual revenue threshold. Do not claim frontier-level quality until AIMAX's own representative tests and human review support it.
 
 For GGUF text models, place the actual `.gguf` file at the path configured by `AIMAX_TITAN_MODEL_PATH`; a repository folder is not itself a GGUF file.
 
@@ -112,7 +112,7 @@ Implemented in this branch:
 - Local Whisper transcription.
 - Local TTS adapter.
 - Local Diffusers image generation adapter.
-- Local MusicGen adapter.
+- Local Stable Audio 3 Small-Music adapter.
 - Local FFmpeg frame and audio extraction for video analysis.
 - Turn-based microphone -> transcription -> chat -> speech flow.
 - NVIDIA CUDA container and GPU Compose deployment.
