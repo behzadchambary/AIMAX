@@ -17,7 +17,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Check browser JavaScript syntax
-        run: node --check static/js/app.js\n      - run: node --check static/js/chat.js
+        run: node --check static/js/app.js
+      - name: Check chat JavaScript syntax
+        run: node --check static/js/chat.js
       - name: Run platform tests
         env:
           SECRET_KEY: ci-test-secret
