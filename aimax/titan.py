@@ -15,7 +15,7 @@ from .titan_local import local_chat_completion, local_model_configured, local_mo
 
 
 def _self_hosted_mode():
-    return os.getenv("AIMAX_TITAN_ENGINE", "hybrid").strip().lower() == "self_hosted"
+    return os.getenv("AIMAX_TITAN_ENGINE", "self_hosted").strip().lower() == "self_hosted"
 
 MODES = frozenset({"chat", "tool", "admin"})
 MODE_POLICIES = {
