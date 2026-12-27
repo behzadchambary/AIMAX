@@ -30,7 +30,7 @@ def _model_path(env_name: str) -> Path:
     raw = os.getenv(env_name, "").strip()
     path = Path(raw).expanduser() if raw else None
     if path is None or not path.is_absolute() or not path.exists():
-        raise LocalModalityNotConfigured(f"مدل محلی این قابلیت نصب نشده است: {env_name}")
+        raise LocalModalityNotConfigured({"vision":"مدل بینایی محلی نصب نشده است.","transcription":"مدل تبدیل گفتار به متن محلی نصب نشده است.","speech":"مدل تولید گفتار محلی نصب نشده است.","image_generation":"مدل تولید تصویر محلی نصب نشده است.","music_generation":"مدل تولید موسیقی محلی نصب نشده است."}.get(env_name.replace("AIMAX_TITAN_", "").replace("_MODEL_PATH", "").lower(), "مدل محلی این قابلیت نصب نشده است."))
     return path.resolve()
 
 
