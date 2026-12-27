@@ -1,0 +1,14 @@
+.git
+.github
+.pytest_cache
+__pycache__
+*.py[cod]
+.venv
+venv
+.env
+.env.*
+!.env.titan-gpu.example
+models
+titan-data
+*.db
+titan-eval-report.json
