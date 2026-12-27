@@ -14,11 +14,11 @@ _runtime = None
 _runtime_key = None
 
 
-class LocalModelNotConfigured(RuntimeError):
+class LocalModelNotConfigured(ProviderNotConfigured):
     pass
 
 
-class LocalInferenceError(RuntimeError):
+class LocalInferenceError(ProviderError):
     pass
 
 
