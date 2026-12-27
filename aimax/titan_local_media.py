@@ -1,0 +1,242 @@
+"""Self-hosted local multimodal models for AIMAX TITAN.
+
+Every model is loaded from a local filesystem path with local_files_only enabled.
+No model download, external inference endpoint, or API credential is used here.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import os
+import tempfile
+import threading
+from pathlib import Path
+
+_lock = threading.RLock()
+_models = {}
+
+
+class LocalModalityNotConfigured(RuntimeError):
+    pass
+
+
+class LocalModalityError(RuntimeError):
+    pass
+
+
+def _model_path(env_name: str) -> Path:
+    raw = os.getenv(env_name, "").strip()
+    path = Path(raw).expanduser() if raw else None
+    if path is None or not path.is_absolute() or not path.exists():
+        raise LocalModalityNotConfigured(f"مدل محلی این قابلیت نصب نشده است: {env_name}")
+    return path.resolve()
+
+
+def _device():
+    try:
+        import torch
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        return "cpu"
+
+
+def modality_status() -> dict:
+    paths = {
+        "vision": "AIMAX_TITAN_VISION_MODEL_PATH",
+        "transcription": "AIMAX_TITAN_WHISPER_MODEL_PATH",
+        "speech": "AIMAX_TITAN_TTS_MODEL_PATH",
+        "image_generation": "AIMAX_TITAN_IMAGE_MODEL_PATH",
+        "music_generation": "AIMAX_TITAN_MUSIC_MODEL_PATH",
+    }
+    status = {}
+    for key, env_name in paths.items():
+        raw = os.getenv(env_name, "").strip()
+        path = Path(raw).expanduser() if raw else None
+        status[key] = bool(path and path.is_absolute() and path.exists())
+    status["device"] = _device()
+    status["gpu_available"] = status["device"] == "cuda"
+    status["external_api_calls"] = False
+    return status
+
+
+def _load(key, path, loader):
+    cache_key = (key, str(path), os.getenv("AIMAX_TITAN_DEVICE", "auto"))
+    with _lock:
+        if cache_key not in _models:
+            try:
+                _models[cache_key] = loader(path)
+            except LocalModalityNotConfigured:
+                raise
+            except Exception as exc:
+                raise LocalModalityError(f"بارگذاری مدل محلی {key} ناموفق بود.") from exc
+        return _models[cache_key]
+
+
+def _decode_image(value: str):
+    from PIL import Image
+    if not isinstance(value, str) or not value.startswith("data:image/") or "," not in value:
+        raise ValueError("تصویر باید به صورت data URL محلی ارسال شود.")
+    header, encoded = value.split(",", 1)
+    if ";base64" not in header:
+        raise ValueError("قالب تصویر معتبر نیست.")
+    raw = base64.b64decode(encoded, validate=True)
+    if not raw or len(raw) > 6 * 1024 * 1024:
+        raise ValueError("اندازه تصویر معتبر نیست.")
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    image.thumbnail((1536, 1536))
+    return image
+
+
+def analyze_images(prompt: str, images: list[str]) -> tuple[str, str]:
+    path = _model_path("AIMAX_TITAN_VISION_MODEL_PATH")
+    def loader(model_path):
+        import torch
+        from transformers import AutoProcessor
+        try:
+            from transformers import AutoModelForImageTextToText as ModelClass
+        except ImportError:
+            from transformers import AutoModelForVision2Seq as ModelClass
+        processor = AutoProcessor.from_pretrained(str(model_path), local_files_only=True, trust_remote_code=False)
+        model = ModelClass.from_pretrained(
+            str(model_path), local_files_only=True, trust_remote_code=False,
+            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            device_map="auto" if torch.cuda.is_available() else None,
+        )
+        if not torch.cuda.is_available():
+            model.to("cpu")
+        return processor, model
+    processor, model = _load("vision", path, loader)
+    try:
+        import torch
+        from transformers import pipeline
+        decoded = [_decode_image(item) for item in images[:6]]
+        # Prefer the model's native chat template when provided (Qwen/LLaVA family).
+        messages = [{"role": "user", "content": [{"type": "text", "text": prompt}] +
+                     [{"type": "image", "image": image} for image in decoded]}]
+        if hasattr(processor, "apply_chat_template"):
+            rendered = processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
+            inputs = processor(text=rendered, images=decoded, return_tensors="pt")
+        else:
+            inputs = processor(text=prompt, images=decoded, return_tensors="pt")
+        device = next(model.parameters()).device
+        inputs = {k: v.to(device) if hasattr(v, "to") else v for k, v in inputs.items()}
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=1024, do_sample=False)
+        answer = processor.batch_decode(output, skip_special_tokens=True)[0]
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("empty vision output")
+        return answer.strip(), path.name
+    except Exception as exc:
+        raise LocalModalityError("تحلیل تصویر با مدل بینایی محلی ناموفق بود؛ سازگاری مدل و قالب گفتگو را بررسی کنید.") from exc
+
+
+def transcribe_audio(data: bytes, filename: str, content_type: str) -> dict:
+    if not data or len(data) > 20 * 1024 * 1024:
+        raise ValueError("حجم فایل صوتی باید کمتر از ۲۰ مگابایت باشد.")
+    path = _model_path("AIMAX_TITAN_WHISPER_MODEL_PATH")
+    def loader(model_path):
+        from faster_whisper import WhisperModel
+        device = _device()
+        compute = os.getenv("AIMAX_TITAN_WHISPER_COMPUTE_TYPE", "float16" if device == "cuda" else "int8")
+        return WhisperModel(str(model_path), device=device, compute_type=compute)
+    model = _load("whisper", path, loader)
+    suffix = Path(filename).suffix or ".audio"
+    with tempfile.NamedTemporaryFile(suffix=suffix) as stream:
+        stream.write(data)
+        stream.flush()
+        try:
+            segments, info = model.transcribe(stream.name, beam_size=5, vad_filter=True)
+            text = " ".join(segment.text.strip() for segment in segments).strip()
+        except Exception as exc:
+            raise LocalModalityError("تبدیل گفتار به متن با مدل محلی ناموفق بود.") from exc
+    if not text:
+        raise LocalModalityError("مدل محلی گفتار متنی تشخیص نداد.")
+    return {"text": text, "model": path.name, "language": getattr(info, "language", None)}
+
+
+def synthesize_speech(text: str, voice: str = "") -> tuple[bytes, str, str]:
+    if not text or len(text) > 8000:
+        raise ValueError("متن گفتار باید بین ۱ تا ۸۰۰۰ نویسه باشد.")
+    path = _model_path("AIMAX_TITAN_TTS_MODEL_PATH")
+    def loader(model_path):
+        from transformers import pipeline
+        return pipeline("text-to-audio", model=str(model_path), device=0 if _device() == "cuda" else -1)
+    generator = _load("tts", path, loader)
+    try:
+        result = generator(text)
+        import soundfile as sf
+        import numpy as np
+        buffer = io.BytesIO()
+        sf.write(buffer, np.asarray(result["audio"]).squeeze(), int(result["sampling_rate"]), format="WAV")
+        return buffer.getvalue(), "audio/wav", path.name
+    except Exception as exc:
+        raise LocalModalityError("تولید گفتار با مدل محلی ناموفق بود.") from exc
+
+
+def generate_image(prompt: str, size: str = "1024x1024") -> tuple[bytes, str, str]:
+    if not prompt or len(prompt) > 4000:
+        raise ValueError("توضیحات تصویر معتبر نیست.")
+    dimensions = {"512x512": (512, 512), "768x768": (768, 768),
+                  "1024x1024": (1024, 1024), "1024x1536": (1024, 1536),
+                  "1536x1024": (1536, 1024)}
+    if size not in dimensions:
+        raise ValueError("ابعاد تصویر پشتیبانی نمی‌شود.")
+    path = _model_path("AIMAX_TITAN_IMAGE_MODEL_PATH")
+    def loader(model_path):
+        import torch
+        from diffusers import AutoPipelineForText2Image
+        pipe = AutoPipelineForText2Image.from_pretrained(
+            str(model_path), torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            local_files_only=True, use_safetensors=True,
+        )
+        if torch.cuda.is_available():
+            pipe.to("cuda")
+        else:
+            pipe.enable_attention_slicing()
+        return pipe
+    pipe = _load("image_generation", path, loader)
+    try:
+        width, height = dimensions[size]
+        result = pipe(prompt=prompt, width=width, height=height, num_inference_steps=30)
+        buffer = io.BytesIO()
+        result.images[0].save(buffer, format="PNG")
+        return buffer.getvalue(), "image/png", path.name
+    except Exception as exc:
+        raise LocalModalityError("تولید تصویر با مدل محلی ناموفق بود.") from exc
+
+
+def generate_music(prompt: str, duration: int = 20, output_format: str = "wav") -> tuple[bytes, str, str]:
+    if not prompt or len(prompt) > 2000 or not 5 <= int(duration) <= 30:
+        raise ValueError("توضیحات یا مدت موسیقی معتبر نیست.")
+    if output_format != "wav":
+        raise ValueError("خروجی فعلی موسیقی محلی فقط WAV است.")
+    path = _model_path("AIMAX_TITAN_MUSIC_MODEL_PATH")
+    def loader(model_path):
+        import torch
+        from transformers import AutoProcessor, MusicgenForConditionalGeneration
+        processor = AutoProcessor.from_pretrained(str(model_path), local_files_only=True, trust_remote_code=False)
+        model = MusicgenForConditionalGeneration.from_pretrained(
+            str(model_path), local_files_only=True, trust_remote_code=False,
+            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+        )
+        if torch.cuda.is_available():
+            model.to("cuda")
+        return processor, model
+    processor, model = _load("music_generation", path, loader)
+    try:
+        import torch
+        import numpy as np
+        import soundfile as sf
+        inputs = processor(text=[prompt], padding=True, return_tensors="pt")
+        device = next(model.parameters()).device
+        inputs = {k: v.to(device) if hasattr(v, "to") else v for k, v in inputs.items()}
+        max_tokens = min(1500, max(256, int(duration) * 50))
+        with torch.inference_mode():
+            audio = model.generate(**inputs, max_new_tokens=max_tokens)
+        samples = audio[0, 0].detach().float().cpu().numpy()
+        sample_rate = int(getattr(model.config.audio_encoder, "sampling_rate", 32000))
+        buffer = io.BytesIO()
+        sf.write(buffer, np.asarray(samples), sample_rate, format="WAV")
+        return buffer.getvalue(), "audio/wav", path.name
+    except Exception as exc:
+        raise LocalModalityError("تولید موسیقی با مدل محلی ناموفق بود.") from exc
