@@ -17,7 +17,7 @@ from sqlalchemy import func, or_
 from .extensions import db
 from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
-from .providers import ProviderNotConfigured, ProviderError
+from .titan_errors import ProviderNotConfigured, ProviderError
 from .titan import titan_completion
 from .knowledge_engine import search_knowledge, knowledge_context
 
