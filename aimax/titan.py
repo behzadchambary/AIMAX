@@ -109,12 +109,12 @@ def titan_status(config):
             "audio_input": bool(os.getenv("AIMAX_TITAN_TRANSCRIPTION_URL") and os.getenv("AIMAX_TITAN_TRANSCRIPTION_MODEL")),
             "audio_output": bool(os.getenv("AIMAX_TITAN_SPEECH_URL") and os.getenv("AIMAX_TITAN_SPEECH_MODEL")),
             "live_voice": bool(os.getenv("AIMAX_TITAN_REALTIME_URL") and os.getenv("AIMAX_TITAN_REALTIME_MODEL")),
-            "video_understanding": provider_ready and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
+            "video_understanding": provider_ready and os.getenv("AIMAX_TITAN_VISION_ENABLED","false").lower() in {"1","true","yes"} and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
             "video_audio_understanding": False,
             "file_understanding": True,
             "image_generation": False,
             "music_generation": False,
-            "file_creation": True
+            "file_creation": False
         },
         "note": (
             "Text reasoning uses the configured OpenAI-compatible local or cloud model. "
