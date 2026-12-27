@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import importlib.util
 import tempfile
 import threading
 from pathlib import Path
@@ -50,11 +51,20 @@ def modality_status() -> dict:
         "image_generation": "AIMAX_TITAN_IMAGE_MODEL_PATH",
         "music_generation": "AIMAX_TITAN_MUSIC_MODEL_PATH",
     }
+    dependencies = {
+        "vision": ("torch", "transformers", "PIL"),
+        "transcription": ("torch", "faster_whisper"),
+        "speech": ("torch", "transformers", "soundfile"),
+        "image_generation": ("torch", "diffusers", "safetensors"),
+        "music_generation": ("torch", "transformers", "soundfile"),
+    }
     status = {}
     for key, env_name in paths.items():
         raw = os.getenv(env_name, "").strip()
         path = Path(raw).expanduser() if raw else None
-        status[key] = bool(path and path.is_absolute() and path.exists())
+        files_present = bool(path and path.is_absolute() and path.exists())
+        packages_ready = all(importlib.util.find_spec(package) is not None for package in dependencies[key])
+        status[key] = files_present and packages_ready
     status["device"] = _device()
     status["gpu_available"] = status["device"] == "cuda"
     status["external_api_calls"] = False
