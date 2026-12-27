@@ -78,6 +78,14 @@ Provision `.env.titan-gpu` from the example, put the reviewed model folders unde
 docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml build
 docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml up -d
 docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml logs -f
+
+After the local model snapshots are mounted and the GPU container is healthy, run the real acceptance smoke test inside the container:
+
+```bash
+docker compose --env-file .env.titan-gpu -f compose.titan-gpu.yaml exec aimax-titan-gpu python tools/smoke_test_titan_multimodal.py --confirm-cost
+```
+
+This loads the configured models and performs text, vision, Persian TTS, speech recognition, image generation, music generation and video analysis. It consumes real GPU/CPU time and is intentionally not run by CI, which has no model weights or GPU.
 ```
 
 The service binds to loopback on port 10000 by default; do not expose the Flask/Gunicorn admin surface directly to the public internet without a reverse proxy, TLS, firewall, authentication and rate limits. The Compose file requests all available GPUs and mounts model weights read-only. A one-shot initialization container copies the Stable Audio cache into the writable persistent runtime volume; this avoids writing cache metadata beside read-only model weights. A single Gunicorn worker is intentional: it avoids loading a full copy of every large model in multiple worker processes. This first node is a single-host inference deployment, not a distributed GPU cluster.
