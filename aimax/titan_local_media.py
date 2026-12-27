@@ -17,6 +17,7 @@ from .providers import ProviderNotConfigured, ProviderError
 
 _lock = threading.RLock()
 _models = {}
+_inference_locks = {}
 
 
 class LocalModalityNotConfigured(ProviderNotConfigured):
@@ -69,6 +70,11 @@ def modality_status() -> dict:
     status["gpu_available"] = status["device"] == "cuda"
     status["external_api_calls"] = False
     return status
+
+
+def _inference_lock(key):
+    with _lock:
+        return _inference_locks.setdefault(key, threading.Lock())
 
 
 def _load(key, path, loader):
@@ -132,8 +138,10 @@ def analyze_images(prompt: str, images: list[str]) -> tuple[str, str]:
             inputs = processor(text=prompt, images=decoded, return_tensors="pt")
         device = next(model.parameters()).device
         inputs = {k: v.to(device) if hasattr(v, "to") else v for k, v in inputs.items()}
-        with torch.inference_mode():
+        with _inference_lock("vision"), torch.inference_mode():
             output = model.generate(**inputs, max_new_tokens=1024, do_sample=False)
+        if "input_ids" in inputs and output.shape[-1] > inputs["input_ids"].shape[-1]:
+            output = output[:, inputs["input_ids"].shape[-1]:]
         answer = processor.batch_decode(output, skip_special_tokens=True)[0]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("empty vision output")
@@ -157,8 +165,9 @@ def transcribe_audio(data: bytes, filename: str, content_type: str) -> dict:
         stream.write(data)
         stream.flush()
         try:
-            segments, info = model.transcribe(stream.name, beam_size=5, vad_filter=True)
-            text = " ".join(segment.text.strip() for segment in segments).strip()
+            with _inference_lock("whisper"):
+                segments, info = model.transcribe(stream.name, beam_size=5, vad_filter=True)
+                text = " ".join(segment.text.strip() for segment in segments).strip()
         except Exception as exc:
             raise LocalModalityError("تبدیل گفتار به متن با مدل محلی ناموفق بود.") from exc
     if not text:
@@ -172,10 +181,11 @@ def synthesize_speech(text: str, voice: str = "") -> tuple[bytes, str, str]:
     path = _model_path("AIMAX_TITAN_TTS_MODEL_PATH")
     def loader(model_path):
         from transformers import pipeline
-        return pipeline("text-to-audio", model=str(model_path), device=0 if _device() == "cuda" else -1)
+        return pipeline("text-to-audio", model=str(model_path), device=0 if _device() == "cuda" else -1, model_kwargs={"local_files_only": True})
     generator = _load("tts", path, loader)
     try:
-        result = generator(text)
+        with _inference_lock("tts"):
+            result = generator(text)
         import soundfile as sf
         import numpy as np
         buffer = io.BytesIO()
@@ -209,7 +219,8 @@ def generate_image(prompt: str, size: str = "1024x1024") -> tuple[bytes, str, st
     pipe = _load("image_generation", path, loader)
     try:
         width, height = dimensions[size]
-        result = pipe(prompt=prompt, width=width, height=height, num_inference_steps=30)
+        with _inference_lock("image_generation"):
+            result = pipe(prompt=prompt, width=width, height=height, num_inference_steps=30)
         buffer = io.BytesIO()
         result.images[0].save(buffer, format="PNG")
         return buffer.getvalue(), "image/png", path.name
@@ -243,7 +254,7 @@ def generate_music(prompt: str, duration: int = 20, output_format: str = "wav") 
         device = next(model.parameters()).device
         inputs = {k: v.to(device) if hasattr(v, "to") else v for k, v in inputs.items()}
         max_tokens = min(1500, max(256, int(duration) * 50))
-        with torch.inference_mode():
+        with _inference_lock("music_generation"), torch.inference_mode():
             audio = model.generate(**inputs, max_new_tokens=max_tokens)
         samples = audio[0, 0].detach().float().cpu().numpy()
         sample_rate = int(getattr(model.config.audio_encoder, "sampling_rate", 32000))
