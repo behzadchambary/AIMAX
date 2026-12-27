@@ -72,3 +72,37 @@ def realtime_session() -> dict:
         if not secret: raise ValueError("missing secret")
         return {"session":payload,"model":model}
     except (ValueError,AttributeError) as exc: raise MediaProviderError("سرویس realtime اعتبار نشست موقت را برنگرداند.") from exc
+
+
+def generate_image(prompt: str, size: str="1024x1024") -> tuple[bytes,str,str]:
+    url=os.getenv("AIMAX_TITAN_IMAGE_URL","").strip()
+    model=os.getenv("AIMAX_TITAN_IMAGE_MODEL","").strip()
+    if not url or not model: raise MediaNotConfigured("تولید تصویر فعال نیست؛ endpoint و مدل تصویر را در تنظیمات سرور وارد کنید.")
+    if size not in {"512x512","768x768","1024x1024","1024x1536","1536x1024"}: raise ValueError("ابعاد تصویر پشتیبانی نمی‌شود.")
+    response=_request(url,json_body={"model":model,"prompt":prompt,"size":size,"n":1,"response_format":"b64_json"},timeout=240)
+    try:
+        payload=response.json()
+        encoded=payload["data"][0]["b64_json"]
+        raw=base64.b64decode(encoded,validate=True)
+        if not raw or len(raw)>20*1024*1024: raise ValueError("image size")
+        return raw,"image/png",model
+    except (ValueError,KeyError,IndexError,TypeError) as exc: raise MediaProviderError("پاسخ مدل تولید تصویر معتبر نیست؛ خروجی base64_json لازم است.") from exc
+
+
+def generate_music(prompt: str, duration: int=30, output_format: str="mp3") -> tuple[bytes,str,str]:
+    url=os.getenv("AIMAX_TITAN_MUSIC_URL","").strip()
+    model=os.getenv("AIMAX_TITAN_MUSIC_MODEL","").strip()
+    if not url or not model: raise MediaNotConfigured("تولید موسیقی فعال نیست؛ endpoint و مدل موسیقی را در تنظیمات سرور وارد کنید.")
+    if not 5<=int(duration)<=120 or output_format not in {"mp3","wav","ogg"}: raise ValueError("مدت یا قالب موسیقی معتبر نیست.")
+    response=_request(url,json_body={"model":model,"prompt":prompt,"duration":int(duration),"format":output_format},timeout=240)
+    mime=response.headers.get("Content-Type","")
+    if mime.startswith("audio/"):
+        raw=response.content
+    else:
+        try:
+            payload=response.json()
+            encoded=payload.get("audio_base64") or payload.get("b64_audio")
+            raw=base64.b64decode(encoded,validate=True)
+        except (ValueError,TypeError,AttributeError) as exc: raise MediaProviderError("پاسخ مدل موسیقی باید فایل صوتی یا audio_base64 باشد.") from exc
+    if not raw or len(raw)>40*1024*1024: raise MediaProviderError("فایل موسیقی خروجی خالی یا بیش از حد بزرگ است.")
+    return raw,("audio/"+("mpeg" if output_format=="mp3" else output_format)),model
