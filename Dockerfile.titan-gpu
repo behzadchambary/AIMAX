@@ -1,6 +1,6 @@
 # NVIDIA GPU runtime for the self-hosted AIMAX TITAN inference node.
 # Build on an NVIDIA Container Toolkit host with Docker BuildKit enabled.
-FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel
+FROM pytorch/pytorch:2.7.1-cuda12.6-cudnn9-devel
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
@@ -11,7 +11,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     AIMAX_TITAN_LOCAL_CONTEXT=16384
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg build-essential cmake ninja-build libsndfile1 git curl \
+    ffmpeg espeak-ng build-essential cmake ninja-build libsndfile1 git curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
