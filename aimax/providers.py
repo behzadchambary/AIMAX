@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import ipaddress
 from urllib.parse import urlparse
 
 import requests
@@ -30,6 +31,18 @@ def _safe_endpoint(value):
         parsed = urlparse(value)
         return parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username and not parsed.password
     except (TypeError, ValueError):
+        return False
+
+
+
+
+def _is_private_host(host):
+    host = (host or "").strip().lower().strip("[]")
+    if host in {"localhost", "localhost.localdomain", "::1"} or host.endswith(".internal") or "." not in host:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private or ipaddress.ip_address(host).is_loopback
+    except ValueError:
         return False
 
 
@@ -56,10 +69,12 @@ def _provider_definitions():
             key = os.getenv(key_env, "").strip() if key_env else ""
             runtime = str(item.get("runtime", os.getenv("AIMAX_TITAN_RUNTIME", "auto"))).lower()
             host = urlparse(base).hostname or ""
-            local = host.lower() in {"localhost", "127.0.0.1", "::1"} or host.endswith(".internal")
+            local = _is_private_host(host)
             if runtime not in {"auto", "local", "cloud"}:
                 continue
             if runtime == "cloud" and not key:
+                continue
+            if runtime == "local" and not local:
                 continue
             if runtime == "auto" and not key and not local:
                 continue
@@ -85,10 +100,12 @@ def _provider_definitions():
     if not _safe_endpoint(base):
         raise ProviderNotConfigured("نشانی سرویس TITAN معتبر نیست.")
     host = urlparse(base).hostname or ""
-    local = host.lower() in {"localhost", "127.0.0.1", "::1"} or host.endswith(".internal")
+    local = _is_private_host(host)
     if runtime not in {"auto", "local", "cloud"}:
         raise ProviderNotConfigured("AIMAX_TITAN_RUNTIME باید auto، local یا cloud باشد.")
     if runtime == "cloud" and not key:
+        return []
+    if runtime == "local" and not local:
         return []
     if runtime == "auto" and not key and not local:
         return []
@@ -118,7 +135,7 @@ def provider_status():
         "configured_count": len(providers),
         "providers": [{
             "id": item["id"], "model": item["model"], "priority": item["priority"],
-            "runtime": "self_hosted" if item.get("runtime") == "local" or (urlparse(item["base_url"]).hostname or "").lower() in {"localhost", "127.0.0.1", "::1"} or (urlparse(item["base_url"]).hostname or "").endswith(".internal") else "remote",
+            "runtime": "self_hosted" if item.get("runtime") == "local" or _is_private_host(urlparse(item["base_url"]).hostname) else "remote",
             "capabilities": sorted(item["capabilities"]),
             "credential_configured": bool(item["key"]),
         } for item in providers],
