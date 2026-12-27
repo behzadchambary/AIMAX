@@ -248,10 +248,11 @@ def generate_image(prompt: str, size: str = "1024x1024") -> tuple[bytes, str, st
         width, height = dimensions[size]
         class_name = type(pipe).__name__.lower()
         is_flux = "flux" in class_name
+        guidance = 1.0 if "flux2" in class_name else (0.0 if is_flux else 7.0)
         with _inference_lock("image_generation"):
             result = pipe(prompt=prompt, width=width, height=height,
                           num_inference_steps=4 if is_flux else 30,
-                          guidance_scale=0.0 if is_flux else 7.0)
+                          guidance_scale=guidance)
         buffer = io.BytesIO()
         result.images[0].save(buffer, format="PNG")
         return buffer.getvalue(), "image/png", path.name
