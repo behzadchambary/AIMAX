@@ -12,4 +12,7 @@ boto3>=1.35,<2
 pgvector>=0.3.6,<1
 pyserial>=3.5,<4
 cryptography>=43,<46
-pypdf>=5,<7\npython-docx>=1.1,<2\nopenpyxl>=3.1,<4\npython-pptx>=1.0,<2\n
+pypdf>=5,<7
+python-docx>=1.1,<2
+openpyxl>=3.1,<4
+python-pptx>=1.0,<2
