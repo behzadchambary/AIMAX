@@ -350,12 +350,13 @@ def test_titan_vision_endpoint_requires_login_and_validates_image(client, monkey
 
 def test_chat_history_is_chronological_before_current_turn(client, monkeypatch):
     assert register(client).status_code == 201
-    import aimax.api as api
+    import importlib
+    api_module=importlib.import_module("aimax.api")
     calls=[]
     def fake_titan(messages, mode="chat"):
         calls.append(messages)
         return ("assistant answer " + str(len(calls)), "test-model")
-    monkeypatch.setattr(api, "titan_completion", fake_titan)
+    monkeypatch.setattr(api_module, "titan_completion", fake_titan)
     first=client.post("/api/chat", json={"message":"first question","language":"en"})
     assert first.status_code == 200
     second=client.post("/api/chat", json={"message":"follow-up question","language":"en",
