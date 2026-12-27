@@ -317,3 +317,32 @@ def test_scheduled_backup_requires_secret_and_uses_object_storage(client, monkey
     assert allowed.status_code == 200
     assert allowed.get_json()["ok"] is True
 
+
+
+
+def test_titan_vision_endpoint_requires_login_and_validates_image(client, monkeypatch):
+    assert client.post("/api/titan/vision", json={}).status_code == 401
+    assert register(client).status_code == 201
+    import base64
+    import importlib
+    api_module = importlib.import_module("aimax.api")
+    monkeypatch.setattr(api_module, "titan_completion", lambda messages, mode="chat": (
+        "در تصویر یک منظره دیده می‌شود.", "vision-test-model"
+    ))
+    fake_png = base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image").decode()
+    response = client.post("/api/titan/vision", json={
+        "prompt":"این چیست؟",
+        "image_data":"data:image/png;base64," + fake_png
+    })
+    assert response.status_code == 200
+    assert response.get_json()["model"] == "vision-test-model"
+    bad = client.post("/api/titan/vision", json={
+        "prompt":"این چیست؟",
+        "image_data":"data:image/png;base64," + base64.b64encode(b"not-a-png").decode()
+    })
+    assert bad.status_code == 400
+    remote = client.post("/api/titan/vision", json={
+        "prompt":"این چیست؟",
+        "image_data":"https://example.com/image.png"
+    })
+    assert remote.status_code == 400
