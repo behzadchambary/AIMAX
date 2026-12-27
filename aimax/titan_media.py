@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from .providers import ProviderNotConfigured, ProviderError
 
 from .titan_local_media import (
     LocalModalityNotConfigured, LocalModalityError, modality_status,
@@ -19,11 +18,8 @@ from .titan_local_media import (
     generate_music,
 )
 
-class MediaNotConfigured(LocalModalityNotConfigured, ProviderNotConfigured):
-    pass
-
-class MediaProviderError(LocalModalityError, ProviderError):
-    pass
+MediaNotConfigured = LocalModalityNotConfigured
+MediaProviderError = LocalModalityError
 
 
 def extract_video_frames(data: bytes, filename: str, max_frames: int = 6) -> list[str]:
