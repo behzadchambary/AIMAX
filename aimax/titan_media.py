@@ -33,10 +33,24 @@ def extract_video_frames(data: bytes, filename: str, max_frames: int = 6) -> lis
         source = Path(directory) / ("input" + (Path(filename).suffix.lower() or ".mp4"))
         source.write_bytes(data)
         pattern = str(Path(directory) / "frame-%03d.jpg")
+        sample_rate = "1/3"
+        ffprobe = shutil.which("ffprobe")
+        if ffprobe:
+            try:
+                probe = subprocess.run(
+                    [ffprobe, "-v", "error", "-show_entries", "format=duration",
+                     "-of", "default=noprint_wrappers=1:nokey=1", str(source)],
+                    check=True, capture_output=True, text=True, timeout=15,
+                )
+                duration_seconds = float(probe.stdout.strip())
+                if duration_seconds > 0:
+                    sample_rate = f"{min(1.0, max(0.02, frames / duration_seconds)):.6f}"
+            except (subprocess.SubprocessError, ValueError):
+                pass
         try:
             subprocess.run(
                 [ffmpeg, "-nostdin", "-v", "error", "-i", str(source),
-                 "-vf", "fps=1/3,scale=1024:-2", "-frames:v", str(frames),
+                 "-vf", f"fps={sample_rate},scale=1024:-2", "-frames:v", str(frames),
                  "-q:v", "4", pattern],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=90,
             )
