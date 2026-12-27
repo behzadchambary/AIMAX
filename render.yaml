@@ -50,6 +50,14 @@ services:
         sync: false
       - key: FFMPEG_PATH
         sync: false
+      - key: AIMAX_TITAN_IMAGE_URL
+        sync: false
+      - key: AIMAX_TITAN_IMAGE_MODEL
+        sync: false
+      - key: AIMAX_TITAN_MUSIC_URL
+        sync: false
+      - key: AIMAX_TITAN_MUSIC_MODEL
+        sync: false
       - key: AIMAX_AI_BASE_URL
         sync: false
       - key: AIMAX_AI_API_KEY
