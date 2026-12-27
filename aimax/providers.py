@@ -1,7 +1,7 @@
 """Provider transport for the single AIMAX TITAN reasoning engine.
 
-Supports OpenAI-compatible cloud endpoints and local inference servers. The
-legacy AIMAX_AI_* variables remain supported for backwards compatibility.
+Supports OpenAI-compatible cloud endpoints and self-hosted inference servers
+(including private-network hosts). The legacy AIMAX_AI_* variables remain supported.
 """
 import os
 from urllib.parse import urlparse
@@ -36,12 +36,12 @@ def chat_completion(messages, temperature=0.7):
         raise ProviderError("نشانی سرویس TITAN معتبر نیست.")
     local_hosts = {"localhost", "127.0.0.1", "::1"}
     is_local = parsed.hostname.lower() in local_hosts
-    if runtime == "local" and not is_local:
-        raise ProviderError("در حالت local، نشانی مدل باید به سرویس محلی اشاره کند.")
     if runtime not in {"auto", "local", "cloud"}:
         raise ProviderError("AIMAX_TITAN_RUNTIME باید auto، local یا cloud باشد.")
-    if not key and not is_local:
+    if runtime == "cloud" and not key:
         raise ProviderNotConfigured("کلید دسترسی برای سرویس ابری TITAN تنظیم نشده است.")
+    if runtime == "auto" and not key and not is_local:
+        raise ProviderNotConfigured("برای سرویس غیرمحلی، کلید دسترسی لازم است؛ یا AIMAX_TITAN_RUNTIME=local را فقط برای endpoint خصوصیِ مورداعتماد تنظیم کنید.")
     url = base if base.endswith("/chat/completions") else base + "/chat/completions"
     headers = {"Content-Type": "application/json"}
     if key:
