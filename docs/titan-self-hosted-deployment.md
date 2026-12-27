@@ -37,7 +37,7 @@ Additional tuning:
 - `AIMAX_TITAN_WHISPER_COMPUTE_TYPE`
 - `FFMPEG_PATH`
 
-The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must contain the local Persian Piper-compatible VITS ONNX graph and `config.json`. Image generation must be a Diffusers text-to-image pipeline. Music uses the Stable Audio 3 Small-Music checkpoint staged in the local Hugging Face cache. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
+The vision directory must contain a Transformers-compatible image-to-text / vision-language model. Whisper must be a faster-whisper/CTranslate2 model directory, not an arbitrary Transformers checkpoint. TTS must contain the local Persian Piper-compatible VITS ONNX graph and `onnx/model.onnx.json`. Image generation must be a Diffusers text-to-image pipeline. Music uses the Stable Audio 3 Small-Music checkpoint staged in the local Hugging Face cache. A directory existing alone is not proof of compatibility; run the smoke tests on the exact selected model before enabling it.
 
 ## Provisioning public model artifacts
 
