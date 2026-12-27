@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from aimax.titan import titan_completion, titan_status
-from aimax.providers import ProviderError, ProviderNotConfigured
+from aimax.titan_errors import ProviderError, ProviderNotConfigured
 
 
 def percentile(values, fraction):
