@@ -9,19 +9,12 @@ import os
 import threading
 from pathlib import Path
 
-from .titan_errors import ProviderNotConfigured, ProviderError
+from .titan_errors import LocalModelNotConfigured, LocalInferenceError
 
 _lock = threading.Lock()
 _runtime = None
 _runtime_key = None
 
-
-class LocalModelNotConfigured(ProviderNotConfigured):
-    pass
-
-
-class LocalInferenceError(ProviderError):
-    pass
 
 
 def _settings():
