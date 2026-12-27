@@ -1,8 +1,8 @@
-"""Typed errors shared by the self-hosted AIMAX TITAN runtime."""
+"""Typed errors for the self-hosted AIMAX TITAN runtime."""
 
-class ProviderNotConfigured(RuntimeError):
+class LocalModelNotConfigured(RuntimeError):
     """A required local model or runtime dependency is missing."""
 
 
-class ProviderError(RuntimeError):
+class LocalInferenceError(RuntimeError):
     """A local inference operation failed."""
