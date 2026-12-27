@@ -127,6 +127,8 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
     safe_messages.insert(0, {"role": "system", "content": MODE_POLICIES[mode]})
     safe_messages = _bound_context(safe_messages)
     if _self_hosted_mode():
+        if any(isinstance(item.get("content"), list) and any(isinstance(block, Mapping) and block.get("type") == "image_url" for block in item["content"]) for item in safe_messages):
+            raise LocalModelNotConfigured("مدل محلی فعلی TITAN فقط متن را پشتیبانی می‌کند؛ آداپتور بینایی خودمیزبان هنوز نصب نشده است.")
         # Strict mode never falls back to third-party endpoints or API credentials.
         try:
             return local_chat_completion(safe_messages, temperature=temperature)
@@ -148,8 +150,9 @@ def titan_status(config):
     provider_ready = local_model_configured() if self_hosted else bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text"))
     return {
         "engine": "AIMAX TITAN",
-        "architecture": "capability_aware_multi_provider_orchestrator",
-        "provider_routing": provider_status(),
+        "architecture": "native_self_hosted_model_runtime" if self_hosted else "capability_aware_multi_provider_orchestrator",
+        "inference_runtime": local_status if self_hosted else provider_status(),
+        "provider_routing": {"routing": "disabled_by_self_hosted_policy", "configured_count": 0, "providers": []} if self_hosted else provider_status(),
         "provider_configured": provider_ready,
         "runtime": "self_hosted" if self_hosted else ("multi_provider" if provider_status()["configured_count"] > 1 or os.getenv("AIMAX_TITAN_PROVIDERS_JSON", "").strip() else runtime),
         "model_configured": provider_ready,
@@ -173,7 +176,7 @@ def titan_status(config):
             "file_creation": False
         },
         "note": (
-            "TITAN routes each request to a configured provider with the required modality, in priority order, and fails over on transient provider failures. "
-            "Only explicitly configured capabilities are advertised; media adapters still require compatible endpoints."
+            "Self-hosted mode loads a local GGUF model through llama.cpp and makes no external inference/API calls. " if self_hosted else "TITAN routes requests through configured compatible providers. "
+            "Only capabilities backed by an installed model or explicitly connected local adapter are advertised."
         )
     }
