@@ -45,19 +45,29 @@ def _settings():
     }
 
 
+def _runtime_available() -> bool:
+    try:
+        import llama_cpp  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def local_model_configured() -> bool:
     try:
-        return _settings() is not None
+        return _settings() is not None and _runtime_available()
     except (LocalModelNotConfigured, OSError):
         return False
 
 
 def local_model_status() -> dict:
     settings = _settings()
+    runtime_available = _runtime_available()
     return {
-        "configured": settings is not None,
+        "configured": settings is not None and runtime_available,
         "runtime": "llama.cpp" if settings else "not_configured",
         "model_file_present": settings is not None,
+        "runtime_installed": runtime_available,
         "api_key_required": False,
         "outbound_inference_calls": False,
         "capabilities": ["text", "reasoning", "code"] if settings else [],
