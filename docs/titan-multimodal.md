@@ -20,10 +20,10 @@ The audio and realtime endpoints are explicit provider contracts. Verify request
 - `POST /api/titan/audio/transcribe`: multipart field `file`; returns transcript text.
 - `POST /api/titan/audio/speech`: JSON `{text, voice?}`; returns an audio attachment.
 - `POST /api/titan/video/analyze`: multipart `file` and optional `prompt`; samples up to six frames using FFmpeg and sends them to the vision model.
-- `POST /api/titan/realtime/session`: returns provider-issued ephemeral session credentials to an authenticated user.
+- `POST /api/titan/realtime/session`: returns provider-issued ephemeral session credentials to an authenticated user.\n- `POST /api/titan/image/generate`: JSON `{prompt, size?}`; expects a provider `b64_json` image response.\n- `POST /api/titan/music/generate`: JSON `{prompt, duration?, format?}`; expects audio bytes or an `audio_base64` JSON response.
 
 All endpoints require an authenticated AIMAX account and CSRF protection. Image and video text analysis is grounded only in supplied pixels. Video analysis currently samples frames; it does not analyze the video's audio track or every frame. Uploaded media is not executed.
 
 ## Current limitations
 
-Image and music generation adapters, persistent generated-artifact delivery, a full browser WebRTC live-call client, and a native video/audio synchronized model pipeline are not implemented by these endpoints. Do not enable or advertise those capabilities until their adapters, UI, persistence and end-to-end tests are added. File analysis supports the document formats listed in `aimax/titan_files.py`.
+Image and music generation adapters and authenticated APIs are implemented, but they require compatible external generation endpoints. Persistent generated-artifact delivery and a full browser WebRTC live-call client are not implemented. Studio-specific generation UI and an audio/video synchronized model pipeline remain follow-up work. Do not advertise a provider-backed capability as available until its matching endpoint is configured and end-to-end tested. File analysis supports the document formats listed in `aimax/titan_files.py`.
