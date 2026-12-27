@@ -46,6 +46,6 @@ Stable Audio 3 Small-Music can run on CPU according to its project documentation
 
 - Keep each model's LICENSE, model card, source URL, revision and SHA-256 in the deployment inventory.
 - Preserve the Persian TTS CC BY attribution in AIMAX's About / Credits page.
-- Review Stability AI's current Community License threshold again before AIMAX revenue grows beyond the stated limit.
+- Register commercial use with Stability AI before shipping Stable Audio in AIMAX. Review the current Community License threshold again before AIMAX revenue grows beyond USD 1M. Do not use Stable Audio model outputs to train or improve an AIMAX foundation model; the license restricts that use.
 - Test Persian dialects, names, numbers, code-switching, long prompts and audio quality with human reviewers.
 - A model card's claims are not AIMAX benchmark results. Do not advertise global-leading performance until AIMAX's own evaluations support it.
