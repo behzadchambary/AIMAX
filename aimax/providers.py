@@ -9,6 +9,9 @@ from __future__ import annotations
 import json
 import os
 import ipaddress
+import logging
+import re
+import time
 from urllib.parse import urlparse
 
 import requests
@@ -22,6 +25,9 @@ class ProviderError(RuntimeError):
     pass
 
 
+logger = logging.getLogger("aimax.titan.providers")
+
+
 def _truthy(name):
     return os.getenv(name, "false").strip().lower() in {"1", "true", "yes", "on"}
 
@@ -29,7 +35,7 @@ def _truthy(name):
 def _safe_endpoint(value):
     try:
         parsed = urlparse(value)
-        return parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username and not parsed.password
+        return parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username and not parsed.password and not parsed.query and not parsed.fragment
     except (TypeError, ValueError):
         return False
 
@@ -56,10 +62,14 @@ def _provider_definitions():
         if not isinstance(configured, list) or not configured or len(configured) > 12:
             raise ProviderNotConfigured("فهرست TITAN باید شامل ۱ تا ۱۲ ارائه‌دهنده باشد.")
         providers = []
+        seen_ids = set()
         for index, item in enumerate(configured):
             if not isinstance(item, dict):
                 continue
             provider_id = str(item.get("id", "provider-" + str(index + 1)))[:64]
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", provider_id) or provider_id in seen_ids:
+                continue
+            seen_ids.add(provider_id)
             base = str(item.get("base_url", "")).strip().rstrip("/")
             model = str(item.get("model", "")).strip()[:160]
             capabilities = item.get("capabilities", ["text"])
@@ -174,7 +184,8 @@ def chat_completion(messages, temperature=0.7, required_capability=None, provide
         headers = {"Content-Type": "application/json"}
         if provider["key"]:
             headers["Authorization"] = "Bearer " + provider["key"]
-        for _ in range(retries):
+        for attempt in range(retries):
+            started = time.perf_counter()
             try:
                 response = requests.post(
                     url, headers=headers,
@@ -189,13 +200,16 @@ def chat_completion(messages, temperature=0.7, required_capability=None, provide
                     answer = "".join(part.get("text", "") for part in answer if isinstance(part, dict))
                 if not isinstance(answer, str) or not answer.strip():
                     raise ValueError("Empty provider response")
+                logger.info("TITAN provider succeeded", extra={"provider_id": provider["id"], "model": provider["model"], "capability": capability, "latency_ms": round((time.perf_counter()-started)*1000, 2), "attempt": attempt+1})
                 return answer.strip(), provider["model"]
             except requests.RequestException as exc:
                 last_error = exc
                 status = getattr(getattr(exc, "response", None), "status_code", None)
+                logger.warning("TITAN provider failed", extra={"provider_id": provider["id"], "capability": capability, "status_code": status, "latency_ms": round((time.perf_counter()-started)*1000, 2), "attempt": attempt+1})
                 if status is not None and status != 429 and status < 500:
                     break
             except (KeyError, IndexError, TypeError, ValueError) as exc:
                 last_error = exc
+                logger.warning("TITAN provider returned an invalid response", extra={"provider_id": provider["id"], "capability": capability, "latency_ms": round((time.perf_counter()-started)*1000, 2), "attempt": attempt+1})
                 break
     raise ProviderError("تمام ارائه‌دهندگان سازگار TITAN ناموفق بودند؛ مسیر جایگزین نیز بررسی شد.") from last_error
