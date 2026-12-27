@@ -46,3 +46,44 @@ def test_titan_status_does_not_claim_unbuilt_modalities():
     assert status["capabilities"]["image_understanding"] is False
     assert status["capabilities"]["music_generation"] is False
     assert status["execution_engines_connected"] is False
+
+
+
+def test_titan_accepts_bounded_image_blocks_for_user_messages(monkeypatch):
+    import aimax.titan as titan
+
+    data_url = "data:image/png;base64," + ("A" * 64)
+
+    def fake(messages, temperature=0.7):
+        user = messages[-1]
+        assert user["role"] == "user"
+        assert user["content"][0] == {"type": "text", "text": "Describe this"}
+        assert user["content"][1]["type"] == "image_url"
+        return "A picture", "vision-test-model"
+
+    monkeypatch.setattr(titan, "chat_completion", fake)
+    result = titan.titan_completion([{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Describe this"},
+            {"type": "image_url", "image_url": {"url": data_url}},
+        ],
+    }])
+    assert result == ("A picture", "vision-test-model")
+
+
+def test_titan_rejects_unsafe_image_urls(monkeypatch):
+    import aimax.titan as titan
+
+    def fake(messages, temperature=0.7):
+        assert messages[-1]["content"] == [{"type": "text", "text": "Check"}]
+        return "No image", "test-model"
+
+    monkeypatch.setattr(titan, "chat_completion", fake)
+    titan.titan_completion([{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Check"},
+            {"type": "image_url", "image_url": {"url": "file:///etc/passwd"}},
+        ],
+    }])
