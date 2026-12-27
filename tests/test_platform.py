@@ -329,7 +329,7 @@ def test_titan_vision_endpoint_requires_login_and_validates_image(client, monkey
     monkeypatch.setattr(api_module, "titan_completion", lambda messages, mode="chat": (
         "در تصویر یک منظره دیده می‌شود.", "vision-test-model"
     ))
-    fake_png = base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image").decode()
+    fake_png = base64.b64encode(bytes.fromhex("89504e470d0a1a0a") + b"test-image").decode()
     response = client.post("/api/titan/vision", json={
         "prompt":"این چیست؟",
         "image_data":"data:image/png;base64," + fake_png
