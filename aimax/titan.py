@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 from typing import Iterable, Mapping
-from .providers import chat_completion
+from .providers import chat_completion, provider_configured, provider_status
 
 MODES = frozenset({"chat", "tool", "admin"})
 MODE_POLICIES = {
@@ -90,10 +90,11 @@ def titan_status(config):
     if not base:
         base = os.getenv("AIMAX_AI_BASE_URL", "").strip()
         model = model or os.getenv("AIMAX_AI_MODEL", "").strip()
-    provider_ready = bool(config.get("AI_PROVIDER_CONFIGURED") or (base and model))
+    provider_ready = bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text") or (base and model))
     return {
         "engine": "AIMAX TITAN",
-        "architecture": "single_shared_reasoning_engine",
+        "architecture": "capability_aware_multi_provider_orchestrator",
+        "provider_routing": provider_status(),
         "provider_configured": provider_ready,
         "runtime": runtime,
         "model_configured": bool(model),
@@ -104,8 +105,8 @@ def titan_status(config):
             "programming_assistance": provider_ready,
             "tool_guidance": provider_ready,
             "admin_proposals": provider_ready,
-            "image_understanding": provider_ready and os.getenv("AIMAX_TITAN_VISION_ENABLED","false").lower() in {"1","true","yes"},
-            "multi_image_understanding": provider_ready and os.getenv("AIMAX_TITAN_VISION_ENABLED","false").lower() in {"1","true","yes"},
+            "image_understanding": provider_configured("vision"),
+            "multi_image_understanding": provider_configured("vision"),
             "audio_input": bool(os.getenv("AIMAX_TITAN_TRANSCRIPTION_URL") and os.getenv("AIMAX_TITAN_TRANSCRIPTION_MODEL")),
             "audio_output": bool(os.getenv("AIMAX_TITAN_SPEECH_URL") and os.getenv("AIMAX_TITAN_SPEECH_MODEL")),
             "live_voice": bool(os.getenv("AIMAX_TITAN_REALTIME_URL") and os.getenv("AIMAX_TITAN_REALTIME_MODEL")),
