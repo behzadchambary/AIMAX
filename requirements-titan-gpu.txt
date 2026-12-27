@@ -1,0 +1,10 @@
+# Install inside the NVIDIA CUDA image. PyTorch CUDA is supplied by the base image.
+transformers>=4.51,<5
+accelerate>=1.2,<2
+diffusers>=0.32,<1
+safetensors>=0.4,<1
+faster-whisper>=1.1,<2
+soundfile>=0.13,<1
+Pillow>=11,<13
+numpy>=1.26,<3
+huggingface_hub>=0.27,<2
