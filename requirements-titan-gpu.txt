@@ -2,7 +2,7 @@
 # This is a local model stack; no inference API SDKs or API keys are required.
 transformers>=5.8.0,<6
 accelerate>=1.13,<2
-diffusers>=0.32,<1
+diffusers @ git+https://github.com/huggingface/diffusers.git@0fe91f0368fa636e43701120873fd4270a2e0915
 safetensors>=0.7,<1
 faster-whisper>=1.1,<2
 soundfile>=0.13.1,<1
