@@ -8,13 +8,13 @@ from __future__ import annotations
 import os
 import shutil
 from typing import Iterable, Mapping
-from .providers import chat_completion, provider_configured, provider_status
 from .titan_local import local_chat_completion, local_model_configured, local_model_status, LocalModelNotConfigured, LocalInferenceError
 from .titan_local_media import analyze_images, modality_status, LocalModalityNotConfigured, LocalModalityError
 
 
 def _self_hosted_mode():
-    return os.getenv("AIMAX_TITAN_ENGINE", "self_hosted").strip().lower() == "self_hosted"
+    # TITAN is permanently local-only; environment variables cannot enable API fallback.
+    return True
 
 MODES = frozenset({"chat", "admin"})
 MODE_POLICIES = {
@@ -131,52 +131,46 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
                 return analyze_images(prompt or "این تصاویر را با جزئیات تحلیل کن.", image_blocks)
             except (LocalModalityNotConfigured, LocalModalityError):
                 raise
-        # Strict mode never falls back to third-party endpoints or API credentials.
+        # This is the only inference path. There is deliberately no API/provider fallback.
         return local_chat_completion(safe_messages, temperature=temperature)
-    return chat_completion(safe_messages, temperature=temperature)
 
 
-def titan_status(config):
-    """Expose truthful runtime and modality status without revealing credentials."""
-    base = os.getenv("AIMAX_TITAN_BASE_URL", "").strip()
-    model = os.getenv("AIMAX_TITAN_MODEL", "").strip()
-    runtime = os.getenv("AIMAX_TITAN_RUNTIME", "auto").strip().lower() or "auto"
-    if not base:
-        base = os.getenv("AIMAX_AI_BASE_URL", "").strip()
-        model = model or os.getenv("AIMAX_AI_MODEL", "").strip()
-    self_hosted = _self_hosted_mode()
+def titan_status(config=None):
+    """Expose truthful local model readiness without reporting external providers."""
     local_status = local_model_status()
-    provider_ready = local_model_configured() if self_hosted else bool(config.get("AI_PROVIDER_CONFIGURED") or provider_configured("text"))
+    modalities = modality_status()
+    text_ready = local_model_configured()
     return {
         "engine": "AIMAX TITAN",
-        "architecture": "native_self_hosted_model_runtime" if self_hosted else "capability_aware_multi_provider_orchestrator",
-        "inference_runtime": local_status if self_hosted else provider_status(),
-        "provider_routing": {"routing": "disabled_by_self_hosted_policy", "configured_count": 0, "providers": []} if self_hosted else provider_status(),
-        "provider_configured": provider_ready,
-        "runtime": "self_hosted" if self_hosted else ("multi_provider" if provider_status()["configured_count"] > 1 or os.getenv("AIMAX_TITAN_PROVIDERS_JSON", "").strip() else runtime),
-        "model_configured": provider_ready,
+        "architecture": "native_self_hosted_multimodal_runtime",
+        "inference_runtime": local_status,
+        "provider_routing": {"routing": "permanently_disabled", "configured_count": 0, "providers": []},
+        "provider_configured": False,
+        "runtime": "self_hosted",
+        "model_configured": text_ready,
         "modes": ["main_chat", "admin_assistant"],
         "execution_engines_connected": False,
-        "local_modalities": modality_status() if self_hosted else {},
+        "local_modalities": modalities,
         "capabilities": {
-            "text_reasoning": provider_ready,
-            "programming_assistance": provider_ready,
-            "tool_guidance": provider_ready,
-            "admin_proposals": provider_ready,
-            "image_understanding": modality_status()["vision"] if self_hosted else provider_configured("vision"),
-            "multi_image_understanding": modality_status()["vision"] if self_hosted else provider_configured("vision"),
-            "audio_input": modality_status()["transcription"] if self_hosted else bool(os.getenv("AIMAX_TITAN_TRANSCRIPTION_URL") and os.getenv("AIMAX_TITAN_TRANSCRIPTION_MODEL")),
-            "audio_output": modality_status()["speech"] if self_hosted else bool(os.getenv("AIMAX_TITAN_SPEECH_URL") and os.getenv("AIMAX_TITAN_SPEECH_MODEL")),
-            "live_voice": False,\n            "turn_based_voice": modality_status()["transcription"] and modality_status()["speech"] if self_hosted else False,
-            "video_understanding": modality_status()["vision"] and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")) if self_hosted else provider_configured("vision") and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
-            "video_audio_understanding": modality_status()["transcription"] and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")) if self_hosted else False,
-            "file_understanding": True,
-            "image_generation": modality_status()["image_generation"] if self_hosted else bool(os.getenv("AIMAX_TITAN_IMAGE_URL") and os.getenv("AIMAX_TITAN_IMAGE_MODEL")),
-            "music_generation": modality_status()["music_generation"] if self_hosted else bool(os.getenv("AIMAX_TITAN_MUSIC_URL") and os.getenv("AIMAX_TITAN_MUSIC_MODEL")),
+            "text_reasoning": text_ready,
+            "programming_assistance": text_ready,
+            "tool_guidance": False,
+            "admin_proposals": text_ready,
+            "image_understanding": modalities["vision"],
+            "multi_image_understanding": modalities["vision"],
+            "audio_input": modalities["transcription"],
+            "audio_output": modalities["speech"],
+            "live_voice": False,
+            "turn_based_voice": modalities["transcription"] and modalities["speech"],
+            "video_understanding": modalities["vision"] and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
+            "video_audio_understanding": modalities["transcription"] and bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
+            "file_understanding": text_ready,
+            "image_generation": modalities["image_generation"],
+            "music_generation": modalities["music_generation"],
             "file_creation": False
         },
         "note": (
-            "Self-hosted mode loads local GGUF, vision, speech, image and music models from AIMAX-controlled storage; no external inference/API calls are made. " if self_hosted else "TITAN routes requests through configured compatible providers. "
-            "Only capabilities backed by an installed model or explicitly connected local adapter are advertised."
+            "TITAN is local-only. Text, vision, speech, image and music models must be provisioned on AIMAX-controlled storage. "
+            "No external AI inference API or API-key fallback is available."
         )
     }
