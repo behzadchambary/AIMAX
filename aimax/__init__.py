@@ -59,33 +59,41 @@ def create_app(test_config=None):
         csrf.exempt(app.view_functions["api.internal_backup_run"])
     @app.get("/")
     def index(): return render_template("index.html")
-    @app.get("/api/health")
-    def health():
+    def dependency_status():
+        status={}
         try:
             db.session.execute(text("SELECT 1"))
-            database="connected"
+            status["database"]="connected"
         except Exception:
             db.session.rollback()
-            database="unavailable"
+            status["database"]="unavailable"
         dialect=db.engine.dialect.name
         storage_configured=all(os.getenv(key) for key in ("AIMAX_S3_ENDPOINT_URL","AIMAX_S3_BUCKET","AIMAX_S3_ACCESS_KEY_ID","AIMAX_S3_SECRET_ACCESS_KEY"))
-        durable_database_configured=dialect=="postgresql"
+        status["object_storage"]="configured" if storage_configured else "not_configured"
+        status["ai_provider"]="configured" if app.config["AI_PROVIDER_CONFIGURED"] else "not_configured"
+        status["database_engine"]=dialect
+        status["persistent_database_configured"]=dialect=="postgresql"
+        return status
+
+    @app.get("/api/health")
+    def health():
+        # Liveness only: optional provider/storage outages must not cause Render
+        # to restart an otherwise-running web process.
+        status=dependency_status()
         warnings=[]
-        if dialect=="sqlite" and os.getenv("RENDER"):
-            warnings.append("sqlite_on_render_ephemeral_storage")
-        if not durable_database_configured:
-            warnings.append("persistent_postgresql_not_configured")
-        if not storage_configured:
-            warnings.append("private_object_storage_not_configured")
-        if not app.config["AI_PROVIDER_CONFIGURED"]:
-            warnings.append("ai_provider_not_configured")
-        return jsonify({
-            "ok":database=="connected","service":"AIMAX","database":database,
-            "database_engine":dialect,"persistent_database_configured":durable_database_configured,
-            "object_storage_configured":storage_configured,
-            "provider_configured":app.config["AI_PROVIDER_CONFIGURED"],
-            "warnings":warnings
-        }),200 if database=="connected" else 503
+        if status["database"]!="connected": warnings.append("database_unavailable")
+        if status["database_engine"]=="sqlite" and os.getenv("RENDER"): warnings.append("sqlite_on_render_ephemeral_storage")
+        if not status["persistent_database_configured"]: warnings.append("persistent_postgresql_not_configured")
+        if status["object_storage"]!="configured": warnings.append("private_object_storage_not_configured")
+        if status["ai_provider"]!="configured": warnings.append("ai_provider_not_configured")
+        return jsonify({"ok":True,"live":True,"service":"AIMAX","dependencies":status,"warnings":warnings}),200
+
+    @app.get("/api/ready")
+    def readiness():
+        status=dependency_status()
+        ready=status["database"]=="connected"
+        return jsonify({"ok":ready,"ready":ready,"service":"AIMAX","dependencies":status}),200 if ready else 503
+
     @app.errorhandler(404)
     def not_found(error): return jsonify({"ok":False,"error":"not_found"}),404
     @app.errorhandler(500)
@@ -94,8 +102,13 @@ def create_app(test_config=None):
         return jsonify({"ok":False,"error":"internal_server_error"}),500
     with app.app_context():
         if db.engine.dialect.name == "postgresql":
-            # pgvector must exist before SQLAlchemy creates VECTOR(1024) columns.
-            db.session.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-            db.session.commit()
+            # pgvector is an optional capability. Its outage/missing extension
+            # must not prevent the core app from starting.
+            try:
+                db.session.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                app.logger.exception("Optional pgvector initialization failed; core app will continue.")
         db.create_all()
     return app
