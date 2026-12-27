@@ -62,8 +62,8 @@ def titan_vision():
         return fail("حجم تصویر باید حداکثر ۶ مگابایت باشد.")
     import binascii
     mime=match.group(1)
-    signatures={"jpeg":raw.startswith(b"\\xff\\xd8\\xff"),
-                "png":raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+    signatures={"jpeg":raw.startswith(bytes.fromhex("ffd8ff")),
+                "png":raw.startswith(bytes.fromhex("89504e470d0a1a0a")),
                 "webp":len(raw)>=12 and raw[:4]==b"RIFF" and raw[8:12]==b"WEBP"}
     if not signatures.get(mime,False):
         return fail("قالب واقعی فایل با نوع اعلام‌شده تصویر مطابقت ندارد.")
