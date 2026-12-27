@@ -36,6 +36,47 @@ MODE_POLICIES = {
 }
 
 
+
+
+def _content_size(content):
+    if isinstance(content, str):
+        return len(content)
+    if isinstance(content, list):
+        total = 0
+        for block in content:
+            if isinstance(block, Mapping) and block.get("type") == "text":
+                total += len(str(block.get("text", "")))
+            elif isinstance(block, Mapping) and block.get("type") == "image_url":
+                # Image payload bytes are not text tokens; reserve a bounded visual budget.
+                total += 1200
+        return total
+    return 0
+
+
+def _bound_context(messages):
+    """Bound conversation growth while retaining system guidance and the newest turn."""
+    system = [item for item in messages if item["role"] == "system"]
+    dialogue = [item for item in messages if item["role"] != "system"][-40:]
+    try:
+        budget = max(8000, min(int(os.getenv("AIMAX_TITAN_CONTEXT_CHAR_BUDGET", "80000")), 500000))
+    except ValueError:
+        budget = 80000
+    total = sum(_content_size(item.get("content")) for item in system + dialogue)
+    while total > budget and len(dialogue) > 1:
+        removed = dialogue.pop(0)
+        total -= _content_size(removed.get("content"))
+    if total > budget and len(system) > 1:
+        for item in system[1:]:
+            content = item.get("content")
+            if isinstance(content, str) and len(content) > 4000:
+                reduction = len(content) - 4000
+                item["content"] = content[:4000]
+                total -= reduction
+                if total <= budget:
+                    break
+    return system + dialogue
+
+
 def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "chat",
                      temperature: float = 0.7):
     """Run one bounded conversation through the shared TITAN reasoning brain."""
@@ -79,6 +120,7 @@ def titan_completion(messages: Iterable[Mapping[str, object]], *, mode: str = "c
     if not safe_messages or not any(item["role"] == "user" for item in safe_messages):
         raise ValueError("TITAN requires at least one user message")
     safe_messages.insert(0, {"role": "system", "content": MODE_POLICIES[mode]})
+    safe_messages = _bound_context(safe_messages)
     return chat_completion(safe_messages, temperature=temperature)
 
 
