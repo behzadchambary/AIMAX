@@ -13,18 +13,18 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .titan_errors import ProviderNotConfigured, ProviderError
+from .titan_errors import LocalModelNotConfigured, LocalInferenceError
 
 _lock = threading.RLock()
 _models = {}
 _inference_locks = {}
 
 
-class LocalModalityNotConfigured(ProviderNotConfigured):
+class LocalModalityNotConfigured(LocalModelNotConfigured):
     pass
 
 
-class LocalModalityError(ProviderError):
+class LocalModalityError(LocalInferenceError):
     pass
 
 
