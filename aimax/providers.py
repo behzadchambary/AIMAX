@@ -134,9 +134,13 @@ def _requires_vision(messages):
     return False
 
 
-def chat_completion(messages, temperature=0.7, required_capability=None):
+def chat_completion(messages, temperature=0.7, required_capability=None, provider_id=None):
     capability = required_capability or ("vision" if _requires_vision(messages) else "text")
     providers = [p for p in _provider_definitions() if capability in p["capabilities"]]
+    if provider_id is not None:
+        providers = [p for p in providers if p["id"] == provider_id]
+        if not providers:
+            raise ProviderNotConfigured("ارائه‌دهنده انتخاب‌شده وجود ندارد یا قابلیت موردنیاز را ندارد.")
     if not providers:
         if capability == "vision":
             raise ProviderNotConfigured("هیچ مدل بینایی سازگار در فهرست TITAN پیکربندی نشده است.")
