@@ -26,7 +26,7 @@ This file is an implementation inventory, not legal advice. Before production, r
 - Model license: Creative Commons Attribution 4.0 International (CC BY 4.0).
 - Required attribution: Persian TTS by Ali Fathi.
 - The model card identifies LibriTTS-R (CC BY 4.0) and FLEURS (CC BY 4.0) in its pretrained/training data attribution. Preserve the upstream attribution requirements.
-- Inference uses Piper-compatible ONNX phoneme conventions and espeak-ng Persian phonemization. espeak-ng is GPL-3.0; retain its license and comply with the applicable source-distribution obligations for any container or binary distribution.
+- Inference uses the Piper Python runtime (`piper-tts`, GPL-3.0) with Piper-compatible ONNX phoneme conventions and espeak-ng Persian phonemization (GPL-3.0). Retain both licenses and comply with the applicable source-distribution obligations for any container or binary distribution.
 - AIMAX's About page includes the model attribution.
 
 ## FLUX.2 Klein 4B image generation
