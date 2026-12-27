@@ -1,9 +1,7 @@
 """AIMAX TITAN: one central reasoning and conversation engine.
 
-Main chat, all 28 specialist assistants and the admin assistant share this
-brain. Modes only add role-specific guidance; they do not create independent
-models or grant execution/admin permissions. Product-building engines remain
-separate and are deliberately not invoked here.
+Only the main AI chat and the admin assistant use TITAN. Product tools and their
+specialist assistants must use independent engines and are never routed here.
 """
 from __future__ import annotations
 
