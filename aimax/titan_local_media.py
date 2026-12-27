@@ -73,8 +73,8 @@ def modality_status() -> dict:
         elif files_present and key == "image_generation":
             files_present = path.is_dir() and (path / "model_index.json").is_file()
         elif files_present and key == "music_generation":
-            hf_home = Path(os.getenv("HF_HOME", str(path))).expanduser()
-            cache = hf_home / "hub" / "models--stabilityai--stable-audio-3-small-music" / "snapshots"
+            hf_cache = Path(os.getenv("HF_HUB_CACHE", str(Path(os.getenv("HF_HOME", str(path))).expanduser() / "hub"))).expanduser()
+            cache = hf_cache / "models--stabilityai--stable-audio-3-small-music" / "snapshots"
             files_present = cache.is_dir() and any(cache.iterdir())
         packages_ready = all(importlib.util.find_spec(package) is not None for package in dependencies[key])
         status[key] = files_present and packages_ready
