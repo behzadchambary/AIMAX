@@ -12,7 +12,8 @@ from .provenance import create_manifest, sha256_file, validate_manifest, write_m
 
 def build_multimodal_manifest(data_path: str | Path, *, rights_basis: str,
                               rights_reference: str, source_description: str,
-                              languages: list[str], tokenizer_path: str | Path | None = None) -> dict[str, Any]:
+                              languages: list[str], tokenizer_path: str | Path | None = None,
+                              rights_review: dict[str, str] | None = None) -> dict[str, Any]:
     data = Path(data_path).resolve()
     base = data.parent
     rows = [json.loads(line) for line in data.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -36,7 +37,7 @@ def build_multimodal_manifest(data_path: str | Path, *, rights_basis: str,
         }
     manifest = create_manifest(
         data, data, rights_basis=rights_basis, rights_reference=rights_reference,
-        source_description=source_description, languages=languages,
+        source_description=source_description, languages=languages, rights_review=rights_review,
     )
     if tokenizer_path is not None:
         tokenizer_file = Path(tokenizer_path).resolve()
@@ -77,11 +78,20 @@ def main():
     parser.add_argument("--rights-reference", required=True)
     parser.add_argument("--source-description", required=True)
     parser.add_argument("--languages", default="fa,en")
+    parser.add_argument("--rights-reviewer", default=None)
+    parser.add_argument("--rights-reviewed-at", default=None)
+    parser.add_argument("--rights-review-scope", default=None)
     args = parser.parse_args()
+    review = None
+    if args.rights_basis == "other-reviewed":
+        review = {
+            "status": "approved", "reviewer": args.rights_reviewer or "",
+            "reviewed_at": args.rights_reviewed_at or "", "scope": args.rights_review_scope or "",
+        }
     manifest = build_multimodal_manifest(
         args.data, rights_basis=args.rights_basis, rights_reference=args.rights_reference,
         source_description=args.source_description, languages=args.languages.split(","),
-        tokenizer_path=args.tokenizer,
+        tokenizer_path=args.tokenizer, rights_review=review,
     )
     output = args.manifest_output or f"{args.data}.manifest.json"
     write_manifest(manifest, output)
