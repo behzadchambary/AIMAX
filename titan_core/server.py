@@ -23,6 +23,7 @@ from .inference import load_model
 
 MAX_BODY_BYTES = 16_384
 MAX_SESSIONS = 256
+MAX_CONCURRENT_GENERATIONS = 1
 
 
 def create_server(
@@ -40,6 +41,7 @@ def create_server(
     sessions: OrderedDict[str, ChatSession] = OrderedDict()
     sessions_lock = threading.Lock()
     model_lock = threading.Lock()
+    generation_slots = threading.BoundedSemaphore(MAX_CONCURRENT_GENERATIONS)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "TITANLocal/1.0"
@@ -109,12 +111,17 @@ def create_server(
                 sessions.move_to_end(conversation_id)
                 while len(sessions) > MAX_SESSIONS:
                     sessions.popitem(last=False)
+            if not generation_slots.acquire(blocking=False):
+                self._json(503, {"error": "model_busy", "retry_after_seconds": 2})
+                return
             try:
                 with model_lock:
                     answer = session.reply(message, evidence=evidence)
             except (ValueError, RuntimeError) as exc:
                 self._json(400, {"error": "generation_failed", "detail": str(exc)[:300]})
                 return
+            finally:
+                generation_slots.release()
             self._json(200, {"engine": "TITAN", "conversation_id": conversation_id, "answer": answer})
 
         def log_message(self, format: str, *args: Any) -> None:
