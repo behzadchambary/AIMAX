@@ -26,6 +26,12 @@ services:
         sync: false
       - key: AIMAX_INTEGRATION_ENCRYPTION_KEY
         sync: false
+      - key: AIMAX_GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: AIMAX_GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: AIMAX_GITHUB_OAUTH_REDIRECT_URI
+        sync: false
       - key: RENDER_WORKSPACE_ID
         sync: false
       - key: AIMAX_TITAN_ENGINE
