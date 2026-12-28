@@ -18,11 +18,11 @@ class ChatTurnDataset(Dataset):
     context, not training targets.
     """
 
-    def __init__(self, conversations: list[dict], block_size: int) -> None:
+    def __init__(self, conversations: list[dict], block_size: int, tokenizer=None) -> None:
         if block_size < 8:
             raise ValueError("block_size must be at least 8.")
         self.block_size = int(block_size)
-        tokenizer = ByteTokenizer()
+        tokenizer = tokenizer or ByteTokenizer()
         self.samples: list[tuple[torch.Tensor, torch.Tensor]] = []
         for conversation_index, conversation in enumerate(conversations):
             messages = conversation.get("messages") if isinstance(conversation, dict) else None
@@ -68,7 +68,7 @@ class ChatTurnDataset(Dataset):
             raise ValueError("No assistant response samples were found.")
 
     @classmethod
-    def from_jsonl(cls, path: str | Path, block_size: int) -> "ChatTurnDataset":
+    def from_jsonl(cls, path: str | Path, block_size: int, tokenizer=None) -> "ChatTurnDataset":
         conversations = []
         with Path(path).open("r", encoding="utf-8") as stream:
             for line_number, line in enumerate(stream, 1):
@@ -81,7 +81,7 @@ class ChatTurnDataset(Dataset):
                 conversations.append(item)
         if not conversations:
             raise ValueError("Chat dataset is empty.")
-        return cls(conversations, block_size)
+        return cls(conversations, block_size, tokenizer=tokenizer)
 
     def __len__(self) -> int:
         return len(self.samples)
