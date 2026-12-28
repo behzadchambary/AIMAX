@@ -8,6 +8,7 @@ from titan_core.config import ModelConfig
 from titan_core.data import TokenBlockDataset, prepare_corpus
 from titan_core.model import TitanLanguageModel
 from titan_core.tokenizer import ByteTokenizer
+from titan_core.train import load_training_checkpoint, save_checkpoint
 
 
 class TitanFromScratchTests(unittest.TestCase):
@@ -41,14 +42,55 @@ class TitanFromScratchTests(unittest.TestCase):
             root = Path(temporary)
             source = root / "sample.txt"
             output = root / "corpus.bin"
-            source.write_text("سلام world " * 20, encoding="utf-8")
+            source.write_text("سلام world " * 100, encoding="utf-8")
             written = prepare_corpus(source, output)
             self.assertEqual(written, output.stat().st_size)
-            dataset = TokenBlockDataset(output, block_size=8)
-            x, y = dataset[0]
+            split = written - 100
+            train = TokenBlockDataset(output, block_size=8, start=0, end=split)
+            validation = TokenBlockDataset(output, block_size=8, start=split, end=written)
+            x, y = train[0]
             self.assertEqual(tuple(x.shape), (8,))
             self.assertEqual(tuple(y.shape), (8,))
             self.assertTrue(torch.equal(x[1:], y[:-1]))
+            self.assertEqual(validation.start, split)
+            self.assertLess(validation.start, validation.end)
+
+    def test_checkpoint_round_trip_restores_model_and_optimizer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = ModelConfig(
+                block_size=8, n_layer=1, n_head=1, n_embd=16, dropout=0.0
+            )
+            model = TitanLanguageModel(config)
+            optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+            inputs = torch.randint(0, 256, (2, 8))
+            _, loss = model(inputs, inputs)
+            loss.backward()
+            optimizer.step()
+            path = Path(temporary) / "checkpoint.pt"
+            save_checkpoint(path, model, optimizer, 7, float(loss), 1000)
+
+            restored = TitanLanguageModel(config)
+            restored_optimizer = torch.optim.AdamW(restored.parameters(), lr=1e-3)
+            step = load_training_checkpoint(
+                path, restored, restored_optimizer, torch.device("cpu"), 1000
+            )
+            self.assertEqual(step, 7)
+            for original, recovered in zip(model.parameters(), restored.parameters()):
+                self.assertTrue(torch.equal(original, recovered))
+
+    def test_checkpoint_rejects_changed_corpus(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = ModelConfig(
+                block_size=8, n_layer=1, n_head=1, n_embd=16, dropout=0.0
+            )
+            model = TitanLanguageModel(config)
+            optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+            path = Path(temporary) / "checkpoint.pt"
+            save_checkpoint(path, model, optimizer, 1, 1.0, 1000)
+            with self.assertRaises(ValueError):
+                load_training_checkpoint(
+                    path, model, optimizer, torch.device("cpu"), 1001
+                )
 
 
 if __name__ == "__main__":
