@@ -15,6 +15,13 @@ on:
       - "tests/test_titan_chat.py"
       - "tests/test_titan_server.py"
       - "tests/test_titan_chat_training.py"
+      - "tests/test_titan_media_evaluation.py"
+      - "tests/test_titan_multimodal_pipeline.py"
+      - "titan_core/media.py"
+      - "titan_core/evaluate.py"
+      - "titan_core/train_multimodal.py"
+      - "titan_core/multimodal_data.py"
+      - "titan_core/unified_inference.py"
       - "requirements-titan-from-scratch.txt"
       - ".github/workflows/titan-stage1.yml"
 jobs:
@@ -30,6 +37,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.3,<3.0"
+          pip install "Pillow>=10,<13"
       - name: Compile TITAN source
         run: python -m compileall -q titan_core
       - name: Test from-scratch language model
@@ -57,3 +65,11 @@ jobs:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_chat_training.py' -v
 
+      - name: Test local media preprocessing and bilingual evaluation
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_media_evaluation.py' -v
+      - name: Test multimodal paired training pipeline
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_multimodal_pipeline.py' -v
