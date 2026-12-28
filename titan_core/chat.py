@@ -47,12 +47,21 @@ class ChatSession:
         top_k: int = 40,
         top_p: float = 0.92,
         repetition_penalty: float = 1.12,
+        evidence: str | None = None,
     ) -> str:
         if not isinstance(user_text, str) or not user_text.strip():
             raise ValueError("A non-empty user message is required.")
         if max_new_tokens < 1:
             raise ValueError("max_new_tokens must be positive for chat.")
-        prompt_ids = self._format_prompt(user_text.strip())
+        if evidence is not None and (not isinstance(evidence, str) or len(evidence) > 8000):
+            raise ValueError("Evidence must be a string no longer than 8000 characters.")
+        effective_text = user_text.strip()
+        if evidence and evidence.strip():
+            effective_text = (
+                "Answer only using the supplied evidence. If it is insufficient, say so.\\n"
+                f"Evidence: {evidence.strip()}\\nQuestion: {effective_text}"
+            )
+        prompt_ids = self._format_prompt(effective_text)
         input_ids = torch.tensor([prompt_ids], dtype=torch.long, device=self.device)
         output = self.model.generate(
             input_ids,
