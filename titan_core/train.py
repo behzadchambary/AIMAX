@@ -107,8 +107,8 @@ def estimate_loss(
 def learning_rate_at_step(step: int, total_steps: int, base_lr: float, min_lr: float, warmup_steps: int) -> float:
     if base_lr <= 0 or min_lr < 0 or min_lr > base_lr:
         raise ValueError("Learning rates must satisfy 0 <= min_lr <= base_lr and base_lr > 0.")
-    if total_steps < 1 or step < 1 or step > total_steps or warmup_steps < 0:
-        raise ValueError("Invalid learning-rate schedule step configuration.")
+    if total_steps < 1 or step < 1 or step > total_steps or warmup_steps < 0 or warmup_steps > total_steps:
+        raise ValueError("Invalid learning-rate schedule step configuration; warmup cannot exceed total steps.")
     if warmup_steps and step <= warmup_steps:
         return base_lr * step / warmup_steps
     decay_steps = max(1, total_steps - warmup_steps)
@@ -117,7 +117,7 @@ def learning_rate_at_step(step: int, total_steps: int, base_lr: float, min_lr: f
 
 
 def train(args: argparse.Namespace) -> None:
-    if min(args.steps, args.batch_size, args.eval_batches, args.eval_every) < 1:
+    if min(args.steps, args.batch_size, args.eval_batches, args.eval_every, args.log_every, args.save_every) < 1:
         raise ValueError("steps, batch-size, eval-batches and eval-every must be positive.")
     if not 0.05 <= args.validation_fraction <= 0.4:
         raise ValueError("validation-fraction must be between 0.05 and 0.4.")
