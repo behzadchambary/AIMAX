@@ -36,7 +36,7 @@ class ChatTurnDataset(Dataset):
                 role, content = message.get("role"), message.get("content")
                 if role not in {"system", "user", "assistant"} or not isinstance(content, str):
                     raise ValueError("Messages require role system/user/assistant and string content.")
-                header = tokenizer.encode(f"\\n{role.capitalize()}:")
+                header = tokenizer.encode(("" if not context else "\n") + role.capitalize() + ":")
                 body = tokenizer.encode(content)
                 ending = tokenizer.encode("\\n")
                 if role == "assistant" and body:
