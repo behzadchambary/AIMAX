@@ -54,6 +54,12 @@ class TitanBPETests(unittest.TestCase):
             self.assertTrue(best_base_checkpoint.is_file())
             _, _, best_base_meta = load_model(best_base_checkpoint, "cpu")
             self.assertEqual(best_base_meta["best_validation_loss"], best_base_meta["validation_loss"])
+            args.resume = str(checkpoint)
+            args.steps = 2
+            train(args)
+            _, _, resumed_meta = load_model(checkpoint, "cpu")
+            self.assertEqual(resumed_meta["step"], 2)
+            self.assertIsNotNone(resumed_meta["best_validation_loss"])
             self.assertEqual(tokenizer.decode(tokenizer.encode("سلام hello")), "سلام hello")
 
             chat_data = root / "chats.jsonl"
