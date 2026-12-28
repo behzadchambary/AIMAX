@@ -253,6 +253,60 @@ def github_oauth_callback():
                     "message": "پروفایل GitHub متصل شد؛ دسترسی مخازن هنوز فعال نیست."})
 
 
+@api.delete("/integrations/github/connection")
+@login_required
+def disconnect_github_connection():
+    """Revoke the provider grant before erasing the locally encrypted token."""
+    credential = IntegrationCredential.query.filter_by(
+        user_id=current_user.id, provider="github"
+    ).first()
+    if not credential or credential.revoked_at:
+        return fail("اتصال فعال GitHub پیدا نشد.", 404, "github_connection_not_found")
+    client_id = os.getenv("AIMAX_GITHUB_OAUTH_CLIENT_ID", "").strip()
+    client_secret = os.getenv("AIMAX_GITHUB_OAUTH_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        return fail("برای لغو امن توکن، تنظیمات OAuth در سرور لازم است. می‌توانید دسترسی AIMAX را از تنظیمات GitHub نیز لغو کنید.", 503, "github_oauth_not_configured")
+    try:
+        from .integration_vault import decrypt_credential, CredentialVaultError
+        bundle = json.loads(decrypt_credential(
+            credential.ciphertext, user_id=current_user.id, provider="github"
+        ))
+        access_token = bundle.get("access_token") if isinstance(bundle, dict) else None
+        if not isinstance(access_token, str) or not access_token:
+            return fail("توکن GitHub برای لغو معتبر نیست.", 409, "github_credential_invalid")
+        response = requests.delete(
+            "https://api.github.com/applications/" + client_id + "/grant",
+            auth=(client_id, client_secret),
+            json={"access_token": access_token},
+            headers={"Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2022-11-28"},
+            timeout=15
+        )
+        if response.status_code != 204:
+            current_app.logger.warning("GitHub OAuth grant revocation returned HTTP %s.", response.status_code)
+            return fail("GitHub لغو توکن را تأیید نکرد؛ اتصال محلی دست‌نخورده باقی ماند.", 502, "github_revocation_failed")
+    except CredentialVaultError:
+        return fail("توکن رمزنگاری‌شده قابل بازیابی نیست؛ لغو از تنظیمات GitHub انجام شود.", 503, "credential_vault_error")
+    except (requests.RequestException, ValueError, TypeError):
+        current_app.logger.warning("GitHub OAuth grant revocation request failed.")
+        return fail("ارتباط با GitHub برای لغو توکن برقرار نشد؛ اتصال محلی دست‌نخورده باقی ماند.", 502, "github_revocation_unavailable")
+    credential.revoked_at = now_utc()
+    credential.ciphertext = ""
+    for grant in IntegrationGrant.query.filter_by(
+        user_id=current_user.id, provider="github"
+    ).filter(IntegrationGrant.status != "revoked").all():
+        grant.status = "revoked"
+        grant.revoked_at = now_utc()
+    log_activity("github_oauth_disconnected", {"remote_revoked": True})
+    db.session.add(DataAccessAudit(
+        actor_type="user", actor_id=str(current_user.id), subject_user_id=current_user.id,
+        resource="integration", action="github_oauth_disconnected",
+        detail={"remote_revoked": True}
+    ))
+    db.session.commit()
+    return jsonify({"ok": True, "connected": False, "remote_revoked": True})
+
+
 @api.get("/integrations")
 @login_required
 def list_integrations():
