@@ -47,6 +47,8 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             self.assertEqual(tuple(inputs.shape)[0], 1)
             self.assertEqual(tuple(targets.shape), tuple(inputs.shape))
             self.assertEqual(tuple(modalities["images"].shape), (1, 3, 112, 112))
+            _, _, cached_modalities = prepare_record(rows[0], ByteTokenizer(), 256, root)
+            self.assertIs(modalities["images"], cached_modalities["images"])
             image.write_bytes(image.read_bytes() + b"tamper")
             with self.assertRaises(ValueError):
                 validate_multimodal_manifest(data, manifest_path)
