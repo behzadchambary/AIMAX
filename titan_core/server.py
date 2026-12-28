@@ -93,6 +93,10 @@ def create_server(
             if not message:
                 self._json(400, {"error": "message_must_not_be_empty"})
                 return
+            evidence = payload.get("evidence")
+            if evidence is not None and (not isinstance(evidence, str) or len(evidence) > 8000):
+                self._json(400, {"error": "evidence_must_be_a_string_under_8000_characters"})
+                return
             conversation_id = payload.get("conversation_id") or str(uuid.uuid4())
             if not isinstance(conversation_id, str) or len(conversation_id) > 128:
                 self._json(400, {"error": "invalid_conversation_id"})
@@ -107,7 +111,7 @@ def create_server(
                     sessions.popitem(last=False)
             try:
                 with model_lock:
-                    answer = session.reply(message)
+                    answer = session.reply(message, evidence=evidence)
             except (ValueError, RuntimeError) as exc:
                 self._json(400, {"error": "generation_failed", "detail": str(exc)[:300]})
                 return
