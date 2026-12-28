@@ -95,7 +95,8 @@ def load_training_checkpoint(
     random.setstate(checkpoint["python_rng_state"])
     step = int(checkpoint["step"])
     if return_metrics:
-        return step, float(checkpoint.get("best_validation_loss") or float("inf"))
+        stored_best = checkpoint.get("best_validation_loss")
+        return step, float(stored_best) if stored_best is not None else float("inf")
     return step
 
 
