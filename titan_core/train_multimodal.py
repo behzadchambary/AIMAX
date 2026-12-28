@@ -135,7 +135,7 @@ def train(args):
     train_rows, validation_rows = rows[:split], rows[split:]
     base_model_metadata = None
     if args.base_checkpoint:
-        base_model, device, base_model_metadata = load_model(args.base_checkpoint, args.device)
+        base_model, _, base_model_metadata = load_model(args.base_checkpoint, "cpu")
         tokenizer = tokenizer_from_checkpoint(base_model_metadata)
         if args.tokenizer and tokenizer.to_dict() != BPETokenizer.load(args.tokenizer).to_dict():
             raise ValueError("Explicit tokenizer does not match the base checkpoint tokenizer.")
