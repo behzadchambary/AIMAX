@@ -33,7 +33,7 @@ class TitanBPETests(unittest.TestCase):
             manifest_path = root / "tokens.manifest.json"
             prepare(Namespace(
                 source=str(source), output=str(corpus), tokenizer_output=str(tokenizer_path),
-                manifest_output=str(manifest_path), vocab_size=300, min_frequency=2,
+                manifest_output=str(manifest_path), vocab_size=260, min_frequency=2,
                 rights_basis="user-owned", rights_reference="owner-created synthetic corpus",
                 source_description="Synthetic bilingual tokenizer test", languages="fa,en",
             ))
