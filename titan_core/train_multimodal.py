@@ -59,8 +59,10 @@ def prepare_record(row, tokenizer, block_size, root):
 
 
 def train(args):
-    if min(args.steps, args.eval_every, args.save_every) < 1:
+    if min(args.steps, args.eval_every, args.save_every, args.log_every, args.max_eval_examples, args.max_video_frames) < 1:
         raise ValueError("steps, eval-every and save-every must be positive.")
+    if not 0.05 <= args.validation_fraction <= 0.4:
+        raise ValueError("validation-fraction must be between 0.05 and 0.4.")
     data_path = Path(args.data)
     manifest = validate_multimodal_manifest(data_path, args.manifest)
     root = data_path.parent
