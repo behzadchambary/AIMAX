@@ -258,3 +258,12 @@ python -m titan_core.prepare_data --source ./training_text --rights-basis other-
 
 This is an audit trail, not legal advice or independent proof that the data is lawful to use. The reviewer must actually complete the review before marking it approved.
 Multimodal training writes two distinct artifacts: the latest checkpoint (with optimizer and RNG state, used with --resume) and a best-validation inference checkpoint (default filename ends in .best.pt). Do not use the inference-only best checkpoint for resuming optimizer training.
+### A larger from-scratch base-model training profile
+
+The default 4-layer/256-hidden model is intended for smoke tests and small experiments, not as the final assistant. After validating the data and profiling available GPU memory, a first larger experiment can be configured explicitly:
+
+```bash
+python -m titan_core.train --corpus data/titan-corpus.u16 --manifest data/titan-corpus.u16.manifest.json --tokenizer data/titan-bpe.json --output artifacts/titan-base-large.pt --steps 100000 --warmup-steps 2000 --learning-rate 3e-4 --min-lr 3e-5 --layers 12 --heads 12 --embedding 768 --block-size 1024 --batch-size 1 --gradient-accumulation-steps 16 --eval-every 500 --save-every 500 --device cuda
+```
+
+This is a configurable research-scale starting point, not a validated frontier model or a guarantee that it fits a particular GPU. Profile memory and throughput first; increase context, batch, or model size only after measured capacity. Training at this scale requires a substantial, rights-cleared corpus and a dedicated GPU host; Render Free and an Android phone are not suitable for this pretraining run.
