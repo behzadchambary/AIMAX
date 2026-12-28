@@ -29,6 +29,8 @@ def save_checkpoint(
     tokenizer_payload: dict[str, Any] | None = None,
     corpus_sha256: str | None = None,
     tokenizer_sha256: str | None = None,
+    validation_loss: float | None = None,
+    best_validation_loss: float | None = None,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -38,6 +40,8 @@ def save_checkpoint(
         "corpus_size": int(corpus_size),
         "corpus_sha256": corpus_sha256,
         "tokenizer_sha256": tokenizer_sha256,
+        "validation_loss": validation_loss,
+        "best_validation_loss": best_validation_loss,
         "config": model.config.to_dict(),
         "tokenizer": tokenizer_payload,
         "model": model.state_dict(),
@@ -65,7 +69,8 @@ def load_training_checkpoint(
     tokenizer_payload: dict[str, Any] | None = None,
     corpus_sha256: str | None = None,
     tokenizer_sha256: str | None = None,
-) -> int:
+    return_metrics: bool = False,
+) -> int | tuple[int, float]:
     """Restore model, optimizer and RNG state from a trusted local checkpoint."""
     checkpoint: dict[str, Any] = torch.load(
         path, map_location=device, weights_only=True
@@ -88,7 +93,10 @@ def load_training_checkpoint(
     if device.type == "cuda" and checkpoint.get("cuda_rng_state"):
         torch.cuda.set_rng_state_all(checkpoint["cuda_rng_state"])
     random.setstate(checkpoint["python_rng_state"])
-    return int(checkpoint["step"])
+    step = int(checkpoint["step"])
+    if return_metrics:
+        return step, float(checkpoint.get("best_validation_loss") or float("inf"))
+    return step
 
 
 @torch.no_grad()
@@ -179,13 +187,20 @@ def train(args: argparse.Namespace) -> None:
     validation_data = TokenBlockDataset(corpus_path, config.block_size, split, token_count)
 
     model = TitanLanguageModel(config).to(device)
+    latest_output = Path(args.output)
+    best_output = Path(args.best_output) if getattr(args, "best_output", None) else latest_output.with_name(latest_output.stem + ".best" + latest_output.suffix)
+    if best_output.resolve() == latest_output.resolve():
+        raise ValueError("Best inference checkpoint path must differ from latest resumable checkpoint path.")
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
     start_step = 0
+    best_validation = float("inf")
+    last_validation = None
     if args.resume:
-        start_step = load_training_checkpoint(
-            Path(args.resume), model, optimizer, device, corpus_size, tokenizer_payload, manifest["corpus"]["sha256"], tokenizer_file_sha256
+        start_step, best_validation = load_training_checkpoint(
+            Path(args.resume), model, optimizer, device, corpus_size, tokenizer_payload,
+            manifest["corpus"]["sha256"], tokenizer_file_sha256, return_metrics=True,
         )
         print(f"resumed_from_step={start_step}", flush=True)
 
@@ -226,11 +241,22 @@ def train(args: argparse.Namespace) -> None:
             val_loss = estimate_loss(
                 model, validation_data, device, args.batch_size, args.eval_batches
             )
-            print(f"step={step} validation_loss={val_loss:.5f}", flush=True)
+            last_validation = val_loss
+            improved = val_loss < best_validation
+            best_validation = min(best_validation, val_loss)
+            print(f"step={step} validation_loss={val_loss:.5f} best={best_validation:.5f}", flush=True)
+            if improved:
+                save_checkpoint(
+                    best_output, model, optimizer, step, last_loss, corpus_size,
+                    tokenizer_payload, manifest["corpus"]["sha256"], tokenizer_file_sha256,
+                    validation_loss=val_loss, best_validation_loss=best_validation,
+                )
             model.train()
         if step % args.save_every == 0 or step == args.steps:
             save_checkpoint(
-                Path(args.output), model, optimizer, step, last_loss, corpus_size, tokenizer_payload, manifest["corpus"]["sha256"], tokenizer_file_sha256
+                latest_output, model, optimizer, step, last_loss, corpus_size, tokenizer_payload,
+                manifest["corpus"]["sha256"], tokenizer_file_sha256,
+                validation_loss=last_validation, best_validation_loss=best_validation,
             )
 
     print(f"training_complete checkpoint={args.output} final_train_loss={last_loss:.5f}")
@@ -239,7 +265,8 @@ def train(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", required=True, help="Prepared byte .bin corpus or learned-token .u16 corpus")
-    parser.add_argument("--output", default="artifacts/titan-stage1.pt")
+    parser.add_argument("--output", default="artifacts/titan-stage1.pt", help="Latest resumable base checkpoint")
+    parser.add_argument("--best-output", default=None, help="Best validation checkpoint; defaults beside --output")
     parser.add_argument("--manifest", required=True, help="Rights and checksum manifest created by prepare_data")
     parser.add_argument("--tokenizer", default=None, help="Learned TITAN BPE tokenizer JSON; required for .u16 corpora")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local checkpoint")
