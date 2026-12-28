@@ -27,7 +27,7 @@ def load_unified_model(checkpoint_path: str | Path, device: str | None = None):
     return model, target, checkpoint
 
 
-def load_modality(kind: str | None, path: str | None):
+def load_modality(kind: str | None, path: str | None, max_video_frames: int = 4):
     if not kind:
         return None
     if not path:
@@ -37,7 +37,7 @@ def load_modality(kind: str | None, path: str | None):
     if kind == "audio":
         return {"audio_features": load_audio_features(path)}
     if kind == "video":
-        return {"video_frames": load_video_frames(path)}
+        return {"video_frames": load_video_frames(path, max_frames=max_video_frames)}
     raise ValueError("kind must be image, audio, or video")
 
 
@@ -57,7 +57,7 @@ def main():
     encoded = tokenizer.encode(f"User: {args.prompt}\nAssistant:")
     if not encoded:
         parser.error("Prompt must not be empty.")
-    modalities = load_modality(args.kind, args.media)
+    modalities = load_modality(args.kind, args.media, checkpoint.get("modality_config", {}).get("max_video_frames", 4))
     if modalities:
         modalities = {key: value.to(device) for key, value in modalities.items()}
         with torch.inference_mode():
