@@ -53,6 +53,12 @@ class TitanServerTests(unittest.TestCase):
         self.assertTrue(body["conversation_id"])
         self.assertIsInstance(body["answer"], str)
 
+    def test_chat_endpoint_accepts_evidence_context(self):
+        with self.request("/v1/chat", {"message": "Where is Paris?", "evidence": "Paris is in France."}, "test-token") as response:
+            body = json.loads(response.read())
+        self.assertEqual(body["engine"], "TITAN")
+        self.assertIsInstance(body["answer"], str)
+
     def test_non_loopback_requires_token(self):
         config = ModelConfig(block_size=8, n_layer=1, n_head=1, n_embd=8)
         model = TitanLanguageModel(config)
