@@ -248,3 +248,12 @@ python -m titan_core.benchmark_server --url http://127.0.0.1:8765 --token "$TITA
 The server health endpoint distinguishes process/checkpoint readiness from quality validation. A loaded checkpoint is not considered quality-validated merely because the HTTP server is responding.
 
 Video preprocessing uses ffprobe to determine clip duration and samples frames across the full duration, rather than taking only the opening frames.
+### Human review gate for datasets marked other-reviewed
+
+The other-reviewed rights basis now requires a completed review record with approved status, reviewer, ISO-8601 review time, and scope. For example:
+
+```bash
+python -m titan_core.prepare_data --source ./training_text --rights-basis other-reviewed --rights-reference "review-ticket-2026-001" --rights-reviewer "data-review-owner" --rights-reviewed-at "2026-12-28T12:00:00Z" --rights-review-scope "license, privacy, and consent audit" --source-description "Reviewed bilingual training corpus" --languages fa,en
+```
+
+This is an audit trail, not legal advice or independent proof that the data is lawful to use. The reviewer must actually complete the review before marking it approved.
