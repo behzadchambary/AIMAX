@@ -28,6 +28,7 @@ def save_checkpoint(
     corpus_size: int,
     tokenizer_payload: dict[str, Any] | None = None,
     corpus_sha256: str | None = None,
+    tokenizer_sha256: str | None = None,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -36,6 +37,7 @@ def save_checkpoint(
         "loss": float(loss),
         "corpus_size": int(corpus_size),
         "corpus_sha256": corpus_sha256,
+        "tokenizer_sha256": tokenizer_sha256,
         "config": model.config.to_dict(),
         "tokenizer": tokenizer_payload,
         "model": model.state_dict(),
@@ -62,6 +64,7 @@ def load_training_checkpoint(
     corpus_size: int,
     tokenizer_payload: dict[str, Any] | None = None,
     corpus_sha256: str | None = None,
+    tokenizer_sha256: str | None = None,
 ) -> int:
     """Restore model, optimizer and RNG state from a trusted local checkpoint."""
     checkpoint: dict[str, Any] = torch.load(
@@ -77,6 +80,8 @@ def load_training_checkpoint(
         raise ValueError("Checkpoint tokenizer does not match this training run.")
     if corpus_sha256 is not None and checkpoint.get("corpus_sha256") != corpus_sha256:
         raise ValueError("Training corpus content changed; refusing unsafe resume.")
+    if tokenizer_sha256 is not None and checkpoint.get("tokenizer_sha256") != tokenizer_sha256:
+        raise ValueError("Tokenizer file changed; refusing unsafe resume.")
     model.load_state_dict(checkpoint["model"])
     optimizer.load_state_dict(checkpoint["optimizer"])
     torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
@@ -164,6 +169,7 @@ def train(args: argparse.Namespace) -> None:
         n_embd=args.embedding,
         dropout=args.dropout,
     )
+    tokenizer_file_sha256 = sha256_file(args.tokenizer) if args.tokenizer else None
     corpus_size = corpus_path.stat().st_size
     token_count = corpus_size // 2 if corpus_path.suffix.lower() == ".u16" else corpus_size
     split = int(token_count * (1.0 - args.validation_fraction))
@@ -177,7 +183,7 @@ def train(args: argparse.Namespace) -> None:
     start_step = 0
     if args.resume:
         start_step = load_training_checkpoint(
-            Path(args.resume), model, optimizer, device, corpus_size, tokenizer_payload, manifest["corpus"]["sha256"]
+            Path(args.resume), model, optimizer, device, corpus_size, tokenizer_payload, manifest["corpus"]["sha256"], tokenizer_file_sha256
         )
         print(f"resumed_from_step={start_step}", flush=True)
 
@@ -222,7 +228,7 @@ def train(args: argparse.Namespace) -> None:
             model.train()
         if step % args.save_every == 0 or step == args.steps:
             save_checkpoint(
-                Path(args.output), model, optimizer, step, last_loss, corpus_size, tokenizer_payload, manifest["corpus"]["sha256"]
+                Path(args.output), model, optimizer, step, last_loss, corpus_size, tokenizer_payload, manifest["corpus"]["sha256"], tokenizer_file_sha256
             )
 
     print(f"training_complete checkpoint={args.output} final_train_loss={last_loss:.5f}")
