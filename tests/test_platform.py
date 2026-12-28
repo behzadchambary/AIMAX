@@ -503,3 +503,29 @@ def test_chat_history_is_chronological_before_current_turn(client, monkeypatch):
         {"role":"assistant","content":"assistant answer 1"},
         {"role":"user","content":"follow-up question"},
     ]
+
+
+def test_integration_credential_vault_encrypts_and_binds_credentials_to_owner(monkeypatch):
+    import base64
+    from aimax.integration_vault import encrypt_credential, decrypt_credential, CredentialVaultError
+    monkeypatch.setenv("AIMAX_INTEGRATION_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"k" * 32).decode())
+    token = "ghp-never-store-this-in-plaintext"
+    encrypted = encrypt_credential(token, user_id=7, provider="github")
+    assert token not in encrypted
+    assert decrypt_credential(encrypted, user_id=7, provider="github") == token
+    with pytest.raises(CredentialVaultError):
+        decrypt_credential(encrypted, user_id=8, provider="github")
+    with pytest.raises(CredentialVaultError):
+        decrypt_credential(encrypted, user_id=7, provider="render")
+    tampered = encrypted[:-2] + ("AA" if not encrypted.endswith("AA") else "BB")
+    with pytest.raises(CredentialVaultError):
+        decrypt_credential(tampered, user_id=7, provider="github")
+
+def test_integration_credential_vault_requires_a_valid_key(monkeypatch):
+    from aimax.integration_vault import encrypt_credential, CredentialVaultError
+    monkeypatch.delenv("AIMAX_INTEGRATION_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(CredentialVaultError):
+        encrypt_credential("secret", user_id=1, provider="github")
+    monkeypatch.setenv("AIMAX_INTEGRATION_ENCRYPTION_KEY", "not-a-32-byte-key")
+    with pytest.raises(CredentialVaultError):
+        encrypt_credential("secret", user_id=1, provider="github")
