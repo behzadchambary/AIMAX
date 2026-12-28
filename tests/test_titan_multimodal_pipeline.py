@@ -91,6 +91,11 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             train(args)
             model, device, meta = load_unified_model(checkpoint, "cpu")
             self.assertEqual(meta["step"], 1)
+            best_checkpoint = root / "unified.best.pt"
+            self.assertTrue(best_checkpoint.is_file())
+            _, _, best_meta = load_unified_model(best_checkpoint, "cpu")
+            self.assertEqual(best_meta["checkpoint_kind"], "best-inference")
+            self.assertEqual(best_meta["step"], 1)
             self.assertIsNotNone(meta["last_validation_loss"])
             self.assertGreaterEqual(meta["best_validation_loss"], 0.0)
             self.assertIn("image/en", meta["validation_by_group"])
