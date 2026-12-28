@@ -65,7 +65,7 @@ class TitanChatTrainingTests(unittest.TestCase):
             write_manifest(manifest, manifest_path)
             checkpoint = root / "titan-chat.pt"
             args = Namespace(
-                data=str(data), manifest=str(manifest_path), output=str(checkpoint),
+                data=str(data), manifest=str(manifest_path), output=str(checkpoint), base_checkpoint=None,
                 steps=1, batch_size=2, block_size=64, layers=1, heads=1,
                 embedding=16, dropout=0.0, learning_rate=1e-3, weight_decay=0.0,
                 grad_clip=1.0, validation_fraction=0.25, eval_every=1,
