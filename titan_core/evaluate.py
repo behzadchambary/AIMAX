@@ -65,7 +65,12 @@ def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str
         prompt, reference = row.get("prompt"), row.get("answer")
         if language not in {"fa", "en"} or not isinstance(prompt, str) or not isinstance(reference, str):
             raise ValueError(f"Invalid evaluation record at line {index}; require language fa/en, prompt and answer.")
-        prediction = greedy_generate(model, prompt, tokenizer, device, max_new_tokens)
+        evidence = row.get("evidence")
+        effective_prompt = f"Evidence: {evidence}\\nQuestion: {prompt}" if isinstance(evidence, str) and evidence.strip() else prompt
+        prediction = greedy_generate(model, effective_prompt, tokenizer, device, max_new_tokens)
+        evidence_terms = set(normalize(evidence).split()) if isinstance(evidence, str) else set()
+        prediction_terms = set(normalize(prediction).split())
+        grounded_ratio = (len(prediction_terms & evidence_terms) / max(1, len(prediction_terms))) if evidence_terms else None
         groups[language].append({
             "exact_match": float(normalize(prediction) == normalize(reference)),
             "token_f1": token_f1(prediction, reference),
@@ -85,6 +90,7 @@ def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str
             "exact_match": sum(s["exact_match"] for s in samples) / len(samples),
             "token_f1": sum(s["token_f1"] for s in samples) / len(samples),
             "utf8_replacement_rate": sum(s["replacement_rate"] for s in samples) / len(samples),
+            "mean_evidence_term_overlap": (sum(s["evidence_term_overlap"] for s in samples if s["evidence_term_overlap"] is not None) / max(1, sum(s["evidence_term_overlap"] is not None for s in samples))),
             "samples": samples,
         }
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
