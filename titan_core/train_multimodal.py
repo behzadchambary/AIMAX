@@ -157,7 +157,10 @@ def train(args):
     base_checkpoint_sha256 = sha256_file(args.base_checkpoint) if args.base_checkpoint else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     best_validation = float("inf")
-    best_output = Path(args.best_output) if getattr(args, "best_output", None) else Path(args.output).with_name(Path(args.output).stem + ".best" + Path(args.output).suffix)
+    latest_output = Path(args.output)
+    best_output = Path(args.best_output) if getattr(args, "best_output", None) else latest_output.with_name(latest_output.stem + ".best" + latest_output.suffix)
+    if best_output.resolve() == latest_output.resolve():
+        raise ValueError("Best inference checkpoint path must differ from latest resumable checkpoint path.")
     last_validation = None
     last_validation_by_group = {}
     start_step = 0
