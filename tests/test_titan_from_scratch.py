@@ -7,6 +7,7 @@ import torch
 from titan_core.config import ModelConfig
 from titan_core.data import TokenBlockDataset, prepare_corpus
 from titan_core.model import TitanLanguageModel
+from titan_core.provenance import create_manifest, validate_manifest, write_manifest
 from titan_core.tokenizer import ByteTokenizer
 from titan_core.train import load_training_checkpoint, save_checkpoint
 
@@ -90,6 +91,44 @@ class TitanFromScratchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_training_checkpoint(
                     path, model, optimizer, torch.device("cpu"), 1001
+                )
+
+    def test_corpus_manifest_validates_checksum_and_rights(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.txt"
+            corpus = root / "corpus.bin"
+            manifest_path = root / "manifest.json"
+            source.write_text("licensed training text " * 20, encoding="utf-8")
+            prepare_corpus(source, corpus)
+            manifest = create_manifest(
+                corpus, source,
+                rights_basis="user-owned",
+                rights_reference="owner-provided dataset",
+                source_description="Owner-created training sample",
+                languages=["fa", "en", "fa"],
+            )
+            write_manifest(manifest, manifest_path)
+            checked = validate_manifest(corpus, manifest_path)
+            self.assertEqual(checked["languages"], ["en", "fa"])
+            corpus.write_bytes(corpus.read_bytes() + b"tamper")
+            with self.assertRaises(ValueError):
+                validate_manifest(corpus, manifest_path)
+
+    def test_manifest_rejects_missing_rights_reference(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.txt"
+            corpus = root / "corpus.bin"
+            source.write_text("sample " * 20, encoding="utf-8")
+            prepare_corpus(source, corpus)
+            with self.assertRaises(ValueError):
+                create_manifest(
+                    corpus, source,
+                    rights_basis="user-owned",
+                    rights_reference=" ",
+                    source_description="Sample",
+                    languages=["en"],
                 )
 
 
