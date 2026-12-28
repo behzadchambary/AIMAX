@@ -135,6 +135,8 @@ def train(args):
     base_checkpoint_sha256 = sha256_file(args.base_checkpoint) if args.base_checkpoint else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     best_validation = float("inf")
+    last_validation = None
+    last_validation_by_group = {}
     start_step = 0
     if args.resume:
         checkpoint = torch.load(args.resume, map_location=device, weights_only=True)
@@ -157,7 +159,9 @@ def train(args):
         if device.type == "cuda" and checkpoint.get("cuda_rng_state"):
             torch.cuda.set_rng_state_all(checkpoint["cuda_rng_state"])
         start_step = int(checkpoint["step"])
-        best_validation = float(checkpoint.get("validation_loss", best_validation))
+        best_validation = float(checkpoint.get("best_validation_loss", best_validation))
+        last_validation = checkpoint.get("last_validation_loss")
+        last_validation_by_group = checkpoint.get("validation_by_group", {})
         print(f"resumed_from_step={start_step}", flush=True)
     if start_step >= args.steps:
         raise ValueError("Checkpoint already reached or exceeded requested total steps.")
@@ -193,8 +197,10 @@ def train(args):
                     key = f"{validation['kind']}/{validation['language']}"
                     scores.setdefault(key, []).append(float(vl.cpu()))
             means = {key: sum(values) / len(values) for key, values in sorted(scores.items())}
-            best_validation = sum(sum(values) for values in scores.values()) / sum(len(values) for values in scores.values())
-            print(f"step={step} validation_assistant_loss={best_validation:.5f} by_group={means}", flush=True)
+            last_validation = sum(sum(values) for values in scores.values()) / sum(len(values) for values in scores.values())
+            best_validation = min(best_validation, last_validation)
+            last_validation_by_group = means
+            print(f"step={step} validation_assistant_loss={last_validation:.5f} best={best_validation:.5f} by_group={means}", flush=True)
         if step % args.save_every == 0 or step == args.steps:
             path = Path(args.output)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -207,7 +213,9 @@ def train(args):
                 "base_checkpoint_sha256": base_checkpoint_sha256,
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
-                "validation_loss": best_validation,
+                "last_validation_loss": last_validation,
+                "best_validation_loss": best_validation,
+                "validation_by_group": last_validation_by_group,
                 "data_sha256": manifest["corpus"]["sha256"],
                 "torch_rng_state": torch.get_rng_state(),
                 "cuda_rng_state": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
