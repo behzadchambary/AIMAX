@@ -88,7 +88,7 @@ class TitanUnifiedModel(nn.Module):
         loss = None
         if targets is not None:
             loss = nn.functional.cross_entropy(
-                logits.reshape(-1, logits.shape[-1]), targets.reshape(-1)
+                logits.reshape(-1, logits.shape[-1]), targets.reshape(-1), ignore_index=-100
             )
         return logits, loss
 
