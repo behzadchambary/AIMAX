@@ -1,0 +1,146 @@
+"""Train TITAN's from-scratch multimodal-to-text pathway on paired local data.
+
+JSONL format: {"kind":"image|audio|video","path":"...","language":"fa|en",
+"prompt":"...","answer":"..."}.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from pathlib import Path
+
+import torch
+
+from .config import ModelConfig
+from .inference import load_model
+from .media import load_audio_features, load_image, load_video_frames
+from .multimodal import ModalityConfig
+from .provenance import validate_manifest
+from .tokenizer import ByteTokenizer
+from .train import save_checkpoint
+from .unified import TitanUnifiedModel
+
+
+def prepare_record(row, tokenizer, block_size, root):
+    kind, prompt, answer = row.get("kind"), row.get("prompt"), row.get("answer")
+    language = row.get("language")
+    if kind not in {"image", "audio", "video"} or language not in {"fa", "en"}:
+        raise ValueError("Each multimodal record needs kind image/audio/video and language fa/en.")
+    if not isinstance(prompt, str) or not isinstance(answer, str) or not answer.strip():
+        raise ValueError("Each multimodal record needs a prompt and non-empty answer.")
+    media_path = Path(row["path"])
+    if not media_path.is_absolute():
+        media_path = root / media_path
+    if kind == "image":
+        modalities = {"images": load_image(media_path)}
+    elif kind == "audio":
+        modalities = {"audio_features": load_audio_features(media_path)}
+    else:
+        modalities = {"video_frames": load_video_frames(media_path)}
+    prefix = tokenizer.encode(f"User: {prompt}\nAssistant:")
+    response = tokenizer.encode(" " + answer.strip() + "\n")
+    if len(response) >= block_size:
+        response = response[: block_size - 1]
+    prefix = prefix[-(block_size - len(response)):]
+    if not prefix:
+        raise ValueError("Prompt leaves no room for an assistant response.")
+    combined = prefix + response
+    inputs = torch.tensor([combined[:-1]], dtype=torch.long)
+    targets = torch.tensor([[-100] * (len(prefix) - 1) + response], dtype=torch.long)
+    return inputs, targets, modalities
+
+
+def train(args):
+    if min(args.steps, args.eval_every, args.save_every) < 1:
+        raise ValueError("steps, eval-every and save-every must be positive.")
+    data_path = Path(args.data)
+    validate_manifest(data_path, args.manifest)
+    root = data_path.parent
+    rows = [json.loads(line) for line in data_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if len(rows) < 4:
+        raise ValueError("At least four paired examples are required.")
+    random.Random(args.seed).shuffle(rows)
+    split = max(1, min(len(rows)-1, int(len(rows) * (1 - args.validation_fraction))))
+    train_rows, validation_rows = rows[:split], rows[split:]
+    config = ModelConfig(block_size=args.block_size, n_layer=args.layers,
+                         n_head=args.heads, n_embd=args.embedding, dropout=args.dropout)
+    modality = ModalityConfig(hidden_size=args.embedding, patch_size=16,
+                              audio_features=80, max_video_frames=args.max_video_frames,
+                              dropout=args.dropout)
+    model = TitanUnifiedModel(config, modality)
+    device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested but unavailable.")
+    model.to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
+    tokenizer = ByteTokenizer()
+    best_validation = float("inf")
+    for step in range(1, args.steps + 1):
+        row = random.choice(train_rows)
+        inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root)
+        modalities = {key: value.to(device) for key, value in modalities.items()}
+        inputs, targets = inputs.to(device), targets.to(device)
+        model.train()
+        optimizer.zero_grad(set_to_none=True)
+        _, loss = model(inputs, targets, modalities)
+        if loss is None or not torch.isfinite(loss):
+            raise RuntimeError(f"Non-finite multimodal loss at step {step}.")
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
+        optimizer.step()
+        if step == 1 or step % args.log_every == 0:
+            print(f"step={step}/{args.steps} kind={row['kind']} loss={float(loss.detach()):.5f}", flush=True)
+        if step % args.eval_every == 0 or step == args.steps:
+            model.eval()
+            scores = []
+            with torch.inference_mode():
+                for validation in validation_rows[:args.max_eval_examples]:
+                    vx, vy, vm = prepare_record(validation, tokenizer, config.block_size, root)
+                    _, vl = model(vx.to(device), vy.to(device), {k:v.to(device) for k,v in vm.items()})
+                    if vl is None or not torch.isfinite(vl):
+                        raise RuntimeError("Multimodal validation loss is non-finite.")
+                    scores.append(float(vl.cpu()))
+            best_validation = sum(scores) / len(scores)
+            print(f"step={step} validation_assistant_loss={best_validation:.5f}", flush=True)
+        if step % args.save_every == 0 or step == args.steps:
+            path = Path(args.output)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            torch.save({
+                "format": "titan-unified-v1", "step": step,
+                "config": config.to_dict(),
+                "modality_config": modality.__dict__,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "validation_loss": best_validation,
+            }, path)
+    print(f"multimodal_training_complete checkpoint={args.output}")
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", required=True)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--output", default="artifacts/titan-unified.pt")
+    parser.add_argument("--steps", type=int, default=3000)
+    parser.add_argument("--block-size", type=int, default=512)
+    parser.add_argument("--layers", type=int, default=4)
+    parser.add_argument("--heads", type=int, default=4)
+    parser.add_argument("--embedding", type=int, default=256)
+    parser.add_argument("--dropout", type=float, default=0.1)
+    parser.add_argument("--learning-rate", type=float, default=1e-4)
+    parser.add_argument("--weight-decay", type=float, default=0.1)
+    parser.add_argument("--grad-clip", type=float, default=1.0)
+    parser.add_argument("--validation-fraction", type=float, default=0.15)
+    parser.add_argument("--max-video-frames", type=int, default=4)
+    parser.add_argument("--max-eval-examples", type=int, default=16)
+    parser.add_argument("--eval-every", type=int, default=100)
+    parser.add_argument("--save-every", type=int, default=100)
+    parser.add_argument("--log-every", type=int, default=20)
+    parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--device", default=None)
+    return parser
+
+
+if __name__ == "__main__":
+    train(build_parser().parse_args())
