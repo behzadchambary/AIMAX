@@ -9,7 +9,9 @@ on:
       - main
     paths:
       - "titan_core/**"
-      - "tests/test_titan_*.py"
+      - "tests/test_titan_from_scratch.py"
+      - "tests/test_titan_stage23.py"
+      - "tests/test_titan_unified.py"
       - "requirements-titan-from-scratch.txt"
       - ".github/workflows/titan-stage1.yml"
 jobs:
@@ -21,13 +23,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install CPU PyTorch and test runner
+      - name: Install CPU PyTorch
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.3,<3.0"
-      - name: Compile TITAN source and tests
-        run: python -m compileall -q titan_core tests
-      - name: Run isolated TITAN unit tests
+      - name: Compile TITAN source
+        run: python -m compileall -q titan_core
+      - name: Test from-scratch language model
         env:
           PYTHONPATH: .
-        run: python -m unittest discover -s tests -p 'test_titan_*.py' -v
+        run: python -m unittest discover -s tests -p 'test_titan_from_scratch.py' -v
+      - name: Test multimodal and agent workspace
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_stage23.py' -v
+      - name: Test unified multimodal language model
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_unified.py' -v
