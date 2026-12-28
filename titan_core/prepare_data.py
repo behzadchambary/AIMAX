@@ -1,18 +1,37 @@
-"""Prepare local UTF-8 text for TITAN stage-one training."""
+"""Prepare local UTF-8 text and write a dataset-rights provenance manifest."""
 from __future__ import annotations
 
 import argparse
 
 from .data import prepare_corpus
+from .provenance import create_manifest, write_manifest
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, help="A UTF-8 text file or directory")
     parser.add_argument("--output", default="data/titan-corpus.bin")
+    parser.add_argument("--manifest-output", default=None)
+    parser.add_argument(
+        "--rights-basis", required=True,
+        choices=["public-domain", "permissive-license", "user-owned", "explicit-consent", "other-reviewed"],
+    )
+    parser.add_argument("--rights-reference", required=True, help="License URL, consent record, or review reference")
+    parser.add_argument("--source-description", required=True)
+    parser.add_argument("--languages", default="fa,en", help="Comma-separated language labels")
     args = parser.parse_args()
     size = prepare_corpus(args.source, args.output)
+    manifest = create_manifest(
+        args.output, args.source,
+        rights_basis=args.rights_basis,
+        rights_reference=args.rights_reference,
+        source_description=args.source_description,
+        languages=args.languages.split(","),
+    )
+    manifest_path = args.manifest_output or f"{args.output}.manifest.json"
+    write_manifest(manifest, manifest_path)
     print(f"corpus_ready path={args.output} bytes={size}")
+    print(f"provenance_manifest={manifest_path}")
 
 
 if __name__ == "__main__":
