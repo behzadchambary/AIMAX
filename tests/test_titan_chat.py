@@ -36,5 +36,5 @@ class TitanChatRuntimeTests(unittest.TestCase):
             self.model.generate(torch.tensor([[999]], dtype=torch.long), max_new_tokens=1)
 
 
-if __import__("__main__").__name__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
