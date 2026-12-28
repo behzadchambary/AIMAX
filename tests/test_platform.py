@@ -583,6 +583,7 @@ def test_github_oauth_rejects_bad_state_and_overbroad_requested_scopes(client, m
     assert register(client).status_code == 201
     monkeypatch.setenv("AIMAX_GITHUB_OAUTH_CLIENT_ID", "test-client")
     monkeypatch.setenv("AIMAX_GITHUB_OAUTH_REDIRECT_URI", "https://aimax.example/api/integrations/github/callback")
+    monkeypatch.setenv("AIMAX_INTEGRATION_ENCRYPTION_KEY", __import__("base64").urlsafe_b64encode(b"z" * 32).decode())
     grant = client.post("/api/integrations/requests", json={"provider": "github", "scopes": ["profile:read", "repositories:write"]}).get_json()["grant"]
     client.post(f"/api/integrations/requests/{grant['id']}/consent")
     blocked = client.get("/api/integrations/github/authorize")
