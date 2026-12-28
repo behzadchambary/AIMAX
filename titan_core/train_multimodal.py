@@ -16,7 +16,7 @@ from .config import ModelConfig
 from .inference import load_model
 from .media import load_audio_features, load_image, load_video_frames
 from .multimodal import ModalityConfig
-from .provenance import validate_manifest
+from .multimodal_data import validate_multimodal_manifest
 from .tokenizer import ByteTokenizer
 from .train import save_checkpoint
 from .unified import TitanUnifiedModel
@@ -60,7 +60,7 @@ def train(args):
     if min(args.steps, args.eval_every, args.save_every) < 1:
         raise ValueError("steps, eval-every and save-every must be positive.")
     data_path = Path(args.data)
-    validate_manifest(data_path, args.manifest)
+    validate_multimodal_manifest(data_path, args.manifest)
     root = data_path.parent
     rows = [json.loads(line) for line in data_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if len(rows) < 4:
