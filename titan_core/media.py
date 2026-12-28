@@ -17,6 +17,8 @@ import torch.nn.functional as F
 
 
 def load_image(path: str | Path, size: int = 112) -> torch.Tensor:
+    if size < 8:
+        raise ValueError("Image size must be at least 8 pixels.")
     try:
         from PIL import Image
     except ImportError as exc:
@@ -58,6 +60,29 @@ def _read_wav(path: str | Path) -> tuple[torch.Tensor, int]:
     return mono, rate
 
 
+def _read_audio(path: str | Path, target_rate: int = 16000) -> tuple[torch.Tensor, int]:
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    try:
+        return _read_wav(source)
+    except (wave.Error, EOFError, OSError):
+        command = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(source),
+            "-vn", "-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1",
+            "-ar", str(target_rate), "pipe:1",
+        ]
+        try:
+            result = subprocess.run(command, check=True, capture_output=True, timeout=180)
+        except FileNotFoundError as exc:
+            raise RuntimeError("Non-WAV audio decoding requires FFmpeg on PATH.") from exc
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f"FFmpeg could not decode audio: {exc.stderr.decode(errors='replace')[:300]}") from exc
+        if not result.stdout:
+            raise ValueError("Audio decoder returned no samples.")
+        samples = torch.frombuffer(bytearray(result.stdout), dtype=torch.int16).float().div_(32768)
+        return samples, target_rate
+
 def _hz_to_mel(value: torch.Tensor) -> torch.Tensor:
     return 2595.0 * torch.log10(1.0 + value / 700.0)
 
@@ -84,7 +109,9 @@ def load_audio_features(
     path: str | Path, *, sample_rate: int = 16000, n_mels: int = 80,
     max_frames: int = 256,
 ) -> torch.Tensor:
-    waveform, source_rate = _read_wav(path)
+    if sample_rate < 1000 or n_mels < 8 or max_frames < 1:
+        raise ValueError("Invalid audio feature configuration.")
+    waveform, source_rate = _read_audio(path, sample_rate)
     if waveform.numel() == 0:
         raise ValueError("Audio file contains no samples.")
     if source_rate != sample_rate:
@@ -114,6 +141,8 @@ def load_video_frames(
         from PIL import Image
     except ImportError as exc:
         raise RuntimeError("Video preprocessing requires Pillow.") from exc
+    if size < 8 or max_frames < 1 or sample_fps <= 0:
+        raise ValueError("Invalid video sampling configuration.")
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(source)
