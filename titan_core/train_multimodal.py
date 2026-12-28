@@ -117,9 +117,9 @@ def train(args):
     tokenizer_file_sha256 = sha256_file(args.tokenizer) if args.tokenizer else (base_model_metadata.get("tokenizer_sha256") if base_model_metadata else None)
     if manifest.get("tokenizer") and tokenizer_file_sha256 != manifest["tokenizer"].get("sha256"):
         raise ValueError("Multimodal manifest tokenizer checksum does not match base checkpoint or tokenizer file.")
-    modality = ModalityConfig(hidden_size=args.embedding, patch_size=16,
+    modality = ModalityConfig(hidden_size=config.n_embd, patch_size=16,
                               audio_features=80, max_video_frames=args.max_video_frames,
-                              dropout=args.dropout)
+                              dropout=config.dropout)
     model = TitanUnifiedModel(config, modality)
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     if device.type == "cuda" and not torch.cuda.is_available():
