@@ -78,6 +78,7 @@ def main():
     parser.add_argument("--rights-reference", required=True)
     parser.add_argument("--source-description", required=True)
     parser.add_argument("--languages", default="fa,en")
+    parser.add_argument("--rights-review-status", choices=["approved"], default=None)
     parser.add_argument("--rights-reviewer", default=None)
     parser.add_argument("--rights-reviewed-at", default=None)
     parser.add_argument("--rights-review-scope", default=None)
@@ -85,7 +86,7 @@ def main():
     review = None
     if args.rights_basis == "other-reviewed":
         review = {
-            "status": "approved", "reviewer": args.rights_reviewer or "",
+            "status": args.rights_review_status or "", "reviewer": args.rights_reviewer or "",
             "reviewed_at": args.rights_reviewed_at or "", "scope": args.rights_review_scope or "",
         }
     manifest = build_multimodal_manifest(
