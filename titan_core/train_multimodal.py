@@ -113,6 +113,9 @@ def prepare_record(row, tokenizer, block_size, root, max_video_frames=4):
 
 
 def train(args):
+    _cached_image.cache_clear()
+    _cached_audio.cache_clear()
+    _cached_video.cache_clear()
     accumulation_steps = int(getattr(args, "gradient_accumulation_steps", 1))
     if accumulation_steps < 1:
         raise ValueError("gradient-accumulation-steps must be positive.")
