@@ -108,7 +108,8 @@ def test_owner_role_does_not_authorize_wrong_render_email(client, monkeypatch):
 
 def test_titan_code_review_analyzes_uploaded_source_without_executing_it(client, monkeypatch):
     from io import BytesIO
-    import aimax.api as api
+    import importlib
+    api = importlib.import_module("aimax.api")
 
     assert register(client).status_code == 201
     calls = {}
