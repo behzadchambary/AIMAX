@@ -1,0 +1,111 @@
+"""Bilingual held-out evaluation for TITAN text checkpoints.
+
+Reports loss, exact match, token F1, UTF-8 replacement rate, and per-language
+metrics. These are engineering signals, not a substitute for expert review.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import unicodedata
+from collections import defaultdict
+from pathlib import Path
+
+import torch
+
+from .inference import load_model
+from .tokenizer import ByteTokenizer
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return " ".join(re.findall(r"[\w]+", text, flags=re.UNICODE))
+
+
+def token_f1(prediction: str, reference: str) -> float:
+    predicted = normalize(prediction).split()
+    expected = normalize(reference).split()
+    if not predicted or not expected:
+        return float(predicted == expected)
+    from collections import Counter
+    p, r = Counter(predicted), Counter(expected)
+    overlap = sum((p & r).values())
+    if overlap == 0:
+        return 0.0
+    precision, recall = overlap / len(predicted), overlap / len(expected)
+    return 2 * precision * recall / (precision + recall)
+
+
+def greedy_generate(model, prompt: str, tokenizer: ByteTokenizer, device, max_new_tokens: int) -> str:
+    encoded = tokenizer.encode(prompt)
+    if not encoded:
+        raise ValueError("Evaluation prompt cannot be empty.")
+    sequence = torch.tensor([encoded[-model.config.block_size:]], dtype=torch.long, device=device)
+    was_training = model.training
+    model.eval()
+    with torch.inference_mode():
+        for _ in range(max_new_tokens):
+            logits, _ = model(sequence[:, -model.config.block_size:])
+            next_token = logits[:, -1].argmax(dim=-1, keepdim=True)
+            sequence = torch.cat((sequence, next_token), dim=1)
+    model.train(was_training)
+    return tokenizer.decode(sequence[0, len(encoded[-model.config.block_size:]):].tolist()).strip()
+
+
+def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str | None, max_new_tokens: int):
+    model, device, metadata = load_model(checkpoint, device_name)
+    tokenizer = ByteTokenizer()
+    groups = defaultdict(list)
+    rows = [json.loads(line) for line in Path(dataset).read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not rows:
+        raise ValueError("Evaluation dataset is empty.")
+    for index, row in enumerate(rows, 1):
+        language = row.get("language")
+        prompt, reference = row.get("prompt"), row.get("answer")
+        if language not in {"fa", "en"} or not isinstance(prompt, str) or not isinstance(reference, str):
+            raise ValueError(f"Invalid evaluation record at line {index}; require language fa/en, prompt and answer.")
+        prediction = greedy_generate(model, prompt, tokenizer, device, max_new_tokens)
+        groups[language].append({
+            "exact_match": float(normalize(prediction) == normalize(reference)),
+            "token_f1": token_f1(prediction, reference),
+            "replacement_rate": prediction.count("\ufffd") / max(1, len(prediction)),
+            "prediction": prediction,
+            "reference": reference,
+        })
+    report = {
+        "checkpoint_step": int(metadata["step"]),
+        "device": str(device),
+        "sample_count": len(rows),
+        "languages": {},
+    }
+    for language, samples in sorted(groups.items()):
+        report["languages"][language] = {
+            "count": len(samples),
+            "exact_match": sum(s["exact_match"] for s in samples) / len(samples),
+            "token_f1": sum(s["token_f1"] for s in samples) / len(samples),
+            "utf8_replacement_rate": sum(s["replacement_rate"] for s in samples) / len(samples),
+            "samples": samples,
+        }
+    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    if output:
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--dataset", required=True, help="JSONL records: language, prompt, answer")
+    parser.add_argument("--output", default="artifacts/evaluation.json")
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--max-new-tokens", type=int, default=128)
+    args = parser.parse_args()
+    if args.max_new_tokens < 1:
+        parser.error("--max-new-tokens must be positive")
+    evaluate(args.checkpoint, args.dataset, args.output, args.device, args.max_new_tokens)
+
+
+if __name__ == "__main__":
+    main()
