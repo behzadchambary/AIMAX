@@ -11,10 +11,12 @@ from typing import Any
 
 import torch
 
+from .bpe_tokenizer import BPETokenizer
 from .config import ModelConfig
 from .data import TokenBlockDataset
 from .model import TitanLanguageModel
-from .provenance import validate_manifest
+from .provenance import sha256_file, validate_manifest
+from .tokenizer import ByteTokenizer
 
 
 def save_checkpoint(
@@ -24,6 +26,7 @@ def save_checkpoint(
     step: int,
     loss: float,
     corpus_size: int,
+    tokenizer_payload: dict[str, Any] | None = None,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -32,6 +35,7 @@ def save_checkpoint(
         "loss": float(loss),
         "corpus_size": int(corpus_size),
         "config": model.config.to_dict(),
+        "tokenizer": tokenizer_payload,
         "model": model.state_dict(),
         "optimizer": optimizer.state_dict(),
         "torch_rng_state": torch.get_rng_state(),
@@ -54,6 +58,7 @@ def load_training_checkpoint(
     optimizer: torch.optim.Optimizer,
     device: torch.device,
     corpus_size: int,
+    tokenizer_payload: dict[str, Any] | None = None,
 ) -> int:
     """Restore model, optimizer and RNG state from a trusted local checkpoint."""
     checkpoint: dict[str, Any] = torch.load(
@@ -65,6 +70,8 @@ def load_training_checkpoint(
         raise ValueError("Checkpoint model configuration does not match this run.")
     if checkpoint.get("corpus_size") != corpus_size:
         raise ValueError("Training corpus size changed; refusing unsafe resume.")
+    if checkpoint.get("tokenizer") != tokenizer_payload:
+        raise ValueError("Checkpoint tokenizer does not match this training run.")
     model.load_state_dict(checkpoint["model"])
     optimizer.load_state_dict(checkpoint["optimizer"])
     torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
@@ -124,19 +131,36 @@ def train(args: argparse.Namespace) -> None:
     if device.type == "cuda":
         torch.cuda.manual_seed_all(args.seed)
 
+    corpus_path = Path(args.corpus)
+    manifest = validate_manifest(corpus_path, args.manifest)
+    tokenizer = BPETokenizer.load(args.tokenizer) if args.tokenizer else ByteTokenizer()
+    if args.tokenizer:
+        metadata = manifest.get("tokenizer", {})
+        if metadata.get("sha256") != sha256_file(args.tokenizer) or metadata.get("vocab_size") != tokenizer.vocab_size:
+            raise ValueError("BPE tokenizer does not match the corpus provenance manifest.")
+        if corpus_path.suffix.lower() != ".u16":
+            raise ValueError("BPE tokenizers require a uint16 .u16 corpus.")
+        tokenizer_payload = tokenizer.to_dict()
+    else:
+        if corpus_path.suffix.lower() == ".u16":
+            raise ValueError("A .u16 corpus requires its matching --tokenizer JSON file.")
+        if manifest.get("tokenizer"):
+            raise ValueError("This manifest declares a learned tokenizer; pass --tokenizer.")
+        tokenizer_payload = None
+
     config = ModelConfig(
+        vocab_size=tokenizer.vocab_size,
         block_size=args.block_size,
         n_layer=args.layers,
         n_head=args.heads,
         n_embd=args.embedding,
         dropout=args.dropout,
     )
-    corpus_path = Path(args.corpus)
-    validate_manifest(corpus_path, args.manifest)
     corpus_size = corpus_path.stat().st_size
-    split = int(corpus_size * (1.0 - args.validation_fraction))
+    token_count = corpus_size // 2 if corpus_path.suffix.lower() == ".u16" else corpus_size
+    split = int(token_count * (1.0 - args.validation_fraction))
     train_data = TokenBlockDataset(corpus_path, config.block_size, 0, split)
-    validation_data = TokenBlockDataset(corpus_path, config.block_size, split, corpus_size)
+    validation_data = TokenBlockDataset(corpus_path, config.block_size, split, token_count)
 
     model = TitanLanguageModel(config).to(device)
     optimizer = torch.optim.AdamW(
@@ -145,7 +169,7 @@ def train(args: argparse.Namespace) -> None:
     start_step = 0
     if args.resume:
         start_step = load_training_checkpoint(
-            Path(args.resume), model, optimizer, device, corpus_size
+            Path(args.resume), model, optimizer, device, corpus_size, tokenizer_payload
         )
         print(f"resumed_from_step={start_step}", flush=True)
 
@@ -187,7 +211,7 @@ def train(args: argparse.Namespace) -> None:
             model.train()
         if step % args.save_every == 0 or step == args.steps:
             save_checkpoint(
-                Path(args.output), model, optimizer, step, last_loss, corpus_size
+                Path(args.output), model, optimizer, step, last_loss, corpus_size, tokenizer_payload
             )
 
     print(f"training_complete checkpoint={args.output} final_train_loss={last_loss:.5f}")
@@ -198,6 +222,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--corpus", required=True, help="Prepared raw-byte .bin corpus")
     parser.add_argument("--output", default="artifacts/titan-stage1.pt")
     parser.add_argument("--manifest", required=True, help="Rights and checksum manifest created by prepare_data")
+    parser.add_argument("--tokenizer", default=None, help="Learned TITAN BPE tokenizer JSON; required for .u16 corpora")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local checkpoint")
     parser.add_argument("--steps", type=int, default=1000, help="Total target steps, not additional steps")
     parser.add_argument("--batch-size", type=int, default=16)
