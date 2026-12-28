@@ -15,7 +15,7 @@ import time
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, IntegrationGrant, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, IntegrationGrant, IntegrationCredential, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
 from .titan import titan_completion
@@ -121,6 +121,118 @@ def titan_code_execute():
         "result":result})
 
 
+@api.get("/integrations/github/authorize")
+@login_required
+def github_oauth_authorize():
+    """Begin a user-consented GitHub OAuth flow for the narrowly scoped profile permission."""
+    grant = IntegrationGrant.query.filter_by(
+        user_id=current_user.id, provider="github", status="consented"
+    ).order_by(IntegrationGrant.updated_at.desc()).first()
+    if not grant or "profile:read" not in (grant.scopes or []):
+        return fail("ابتدا مجوز خواندن پروفایل GitHub را در AIMAX تأیید کنید.", 403, "github_consent_required")
+    unsupported = set(grant.scopes or []) - {"profile:read"}
+    if unsupported:
+        return fail(
+            "اتصال امن مخزن‌ها و دسترسی نوشتن هنوز به GitHub App با مجوزهای محدود نیاز دارد؛ برای جلوگیری از درخواست دسترسی بیش‌ازحد، این OAuth فقط پروفایل را متصل می‌کند.",
+            409, "github_app_required"
+        )
+    client_id = os.getenv("AIMAX_GITHUB_OAUTH_CLIENT_ID", "").strip()
+    redirect_uri = os.getenv("AIMAX_GITHUB_OAUTH_REDIRECT_URI", "").strip()
+    if not client_id or not redirect_uri:
+        return fail("تنظیمات GitHub OAuth در سرور کامل نیست.", 503, "github_oauth_not_configured")
+    state = secrets.token_urlsafe(32)
+    session["aimax_github_oauth_state"] = state
+    session["aimax_github_oauth_created"] = int(time.time())
+    from urllib.parse import urlencode
+    url = "https://github.com/login/oauth/authorize?" + urlencode({
+        "client_id": client_id, "redirect_uri": redirect_uri,
+        "scope": "read:user", "state": state
+    })
+    return redirect(url, code=302)
+
+
+@api.get("/integrations/github/callback")
+@login_required
+def github_oauth_callback():
+    """Validate one-time OAuth state, exchange the code, and encrypt the credential."""
+    expected = session.pop("aimax_github_oauth_state", None)
+    created = session.pop("aimax_github_oauth_created", 0)
+    supplied = request.args.get("state", "")
+    if not expected or not supplied or not hmac.compare_digest(str(expected), supplied):
+        return fail("اعتبارسنجی امنیتی OAuth ناموفق بود؛ دوباره اتصال را آغاز کنید.", 400, "oauth_state_invalid")
+    if not isinstance(created, int) or time.time() - created > 600:
+        return fail("درخواست OAuth منقضی شده است؛ دوباره اتصال را آغاز کنید.", 400, "oauth_state_expired")
+    if request.args.get("error"):
+        return fail("اتصال GitHub توسط کاربر یا سرویس‌دهنده لغو شد.", 400, "oauth_denied")
+    code = request.args.get("code", "")
+    if not code or len(code) > 2048:
+        return fail("کد بازگشتی GitHub معتبر نیست.", 400, "oauth_code_invalid")
+    client_id = os.getenv("AIMAX_GITHUB_OAUTH_CLIENT_ID", "").strip()
+    client_secret = os.getenv("AIMAX_GITHUB_OAUTH_CLIENT_SECRET", "").strip()
+    redirect_uri = os.getenv("AIMAX_GITHUB_OAUTH_REDIRECT_URI", "").strip()
+    if not client_id or not client_secret or not redirect_uri:
+        return fail("تنظیمات GitHub OAuth در سرور کامل نیست.", 503, "github_oauth_not_configured")
+    grant = IntegrationGrant.query.filter_by(
+        user_id=current_user.id, provider="github", status="consented"
+    ).order_by(IntegrationGrant.updated_at.desc()).first()
+    if not grant or (grant.scopes or []) != ["profile:read"]:
+        return fail("رضایت معتبر و محدود برای اتصال پروفایل GitHub پیدا نشد.", 403, "github_consent_required")
+    try:
+        token_response = requests.post(
+            "https://github.com/login/oauth/access_token",
+            data={"client_id": client_id, "client_secret": client_secret,
+                  "code": code, "redirect_uri": redirect_uri},
+            headers={"Accept": "application/json"},
+            timeout=15
+        )
+        token_response.raise_for_status()
+        token_data = token_response.json()
+        access_token = token_data.get("access_token")
+        granted = {x.strip() for x in str(token_data.get("scope", "")).replace(",", " ").split() if x.strip()}
+        if not isinstance(access_token, str) or not access_token or "read:user" not in granted:
+            return fail("GitHub مجوز موردنیاز پروفایل را صادر نکرد.", 502, "github_scope_mismatch")
+        profile_response = requests.get(
+            "https://api.github.com/user",
+            headers={"Authorization": "Bearer " + access_token,
+                     "Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2022-11-28"},
+            timeout=15
+        )
+        profile_response.raise_for_status()
+        profile = profile_response.json()
+        if not isinstance(profile.get("id"), int) or not profile.get("login"):
+            return fail("پاسخ پروفایل GitHub معتبر نیست.", 502, "github_profile_invalid")
+        from .integration_vault import encrypt_credential, CredentialVaultError
+        encrypted = encrypt_credential(access_token, user_id=current_user.id, provider="github")
+    except CredentialVaultError:
+        return fail("خزانه رمزنگاری اعتبارنامه‌ها در سرور پیکربندی نشده است.", 503, "credential_vault_not_configured")
+    except (requests.RequestException, ValueError, TypeError):
+        current_app.logger.warning("GitHub OAuth exchange or profile request failed.")
+        return fail("ارتباط امن با GitHub کامل نشد؛ دوباره تلاش کنید.", 502, "github_oauth_exchange_failed")
+    credential = IntegrationCredential.query.filter_by(
+        user_id=current_user.id, provider="github"
+    ).first()
+    if credential is None:
+        credential = IntegrationCredential(user_id=current_user.id, provider="github")
+        db.session.add(credential)
+    credential.ciphertext = encrypted
+    credential.token_type = str(token_data.get("token_type", "Bearer"))[:40]
+    credential.granted_scopes = sorted(granted)
+    credential.provider_subject = str(profile["id"])
+    credential.revoked_at = None
+    log_activity("github_oauth_connected", {"github_login": str(profile["login"])[:100], "scopes": sorted(granted)})
+    db.session.add(DataAccessAudit(
+        actor_type="user", actor_id=str(current_user.id), subject_user_id=current_user.id,
+        resource="integration", action="github_oauth_connected",
+        detail={"provider_subject": str(profile["id"]), "scopes": sorted(granted)}
+    ))
+    db.session.commit()
+    return jsonify({"ok": True, "connected": True, "provider": "github",
+                    "profile": {"id": profile["id"], "login": str(profile["login"])[:100]},
+                    "granted_scopes": sorted(granted),
+                    "message": "پروفایل GitHub متصل شد؛ دسترسی مخازن هنوز فعال نیست."})
+
+
 @api.get("/integrations")
 @login_required
 def list_integrations():
@@ -128,7 +240,7 @@ def list_integrations():
     return jsonify({"ok":True,"catalog":[{"id":key,"name":value["name"],
         "scopes":[{"id":scope,"description":description} for scope,description in value["scopes"].items()]}
         for key,value in INTEGRATION_CATALOG.items()],
-        "grants":[item.public() for item in grants]})
+        "grants":[item.public() for item in grants],\n        "credentials":[item.public() for item in IntegrationCredential.query.filter_by(user_id=current_user.id).all()]})
 
 @api.post("/integrations/requests")
 @login_required
