@@ -12,7 +12,7 @@ from titan_core.model import TitanLanguageModel
 from titan_core.multimodal import ModalityConfig
 from titan_core.train import save_checkpoint
 from titan_core.multimodal_data import build_multimodal_manifest, validate_multimodal_manifest
-from titan_core.provenance import write_manifest
+from titan_core.provenance import sha256_file, write_manifest
 from titan_core.train_multimodal import prepare_record, train
 from titan_core.unified_inference import load_unified_model
 from titan_core.tokenizer import ByteTokenizer
