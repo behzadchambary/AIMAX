@@ -84,3 +84,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_bpe.py' -v
+      - name: Test bilingual corpus quality audit
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_corpus_audit.py' -v
