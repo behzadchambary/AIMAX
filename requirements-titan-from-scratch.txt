@@ -1,0 +1,2 @@
+# Stage 1 training runtime. Install the PyTorch wheel matching the host CPU/CUDA.
+torch>=2.3,<3.0
