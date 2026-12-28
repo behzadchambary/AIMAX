@@ -237,3 +237,14 @@ python -m titan_core.evaluate_multimodal --checkpoint artifacts/titan-unified.pt
 ```
 
 Use a genuinely held-out set: do not reuse training examples or near-duplicates as the evaluation benchmark. These metrics are diagnostics, not proof of human-level perception or factual reliability.
+### Local API load test before any public release
+
+After starting TITAN with a trained local checkpoint and a strong bearer token, measure latency, throughput, and overload responses. The benchmark never prints the token or request body:
+
+```bash
+python -m titan_core.benchmark_server --url http://127.0.0.1:8765 --token "$TITAN_API_TOKEN" --requests 50 --concurrency 2 --timeout 60
+```
+
+The server health endpoint distinguishes process/checkpoint readiness from quality validation. A loaded checkpoint is not considered quality-validated merely because the HTTP server is responding.
+
+Video preprocessing uses ffprobe to determine clip duration and samples frames across the full duration, rather than taking only the opening frames.
