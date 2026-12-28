@@ -6,7 +6,9 @@ from pathlib import Path
 from titan_core.bpe_tokenizer import BPETokenizer, tokenizer_from_checkpoint
 from titan_core.inference import load_model
 from titan_core.prepare_bpe_corpus import prepare
+from titan_core.provenance import create_manifest, write_manifest
 from titan_core.train import train
+from titan_core.train_chat import train_chat
 
 
 class TitanBPETests(unittest.TestCase):
@@ -48,6 +50,36 @@ class TitanBPETests(unittest.TestCase):
             tokenizer = tokenizer_from_checkpoint(metadata)
             self.assertGreater(model.config.vocab_size, 256)
             self.assertEqual(tokenizer.decode(tokenizer.encode("سلام hello")), "سلام hello")
+
+            chat_data = root / "chats.jsonl"
+            chat_rows = [
+                {"messages":[
+                    {"role":"user","content":f"سلام {i}"},
+                    {"role":"assistant","content":f"درود {i}"},
+                ]}
+                for i in range(4)
+            ]
+            chat_data.write_text("\\n".join(__import__("json").dumps(row, ensure_ascii=False) for row in chat_rows) + "\\n", encoding="utf-8")
+            chat_manifest = create_manifest(
+                chat_data, chat_data, rights_basis="user-owned",
+                rights_reference="synthetic owner-authored chat examples",
+                source_description="BPE fine tuning smoke test", languages=["fa"],
+            )
+            chat_manifest_path = root / "chats.manifest.json"
+            write_manifest(chat_manifest, chat_manifest_path)
+            chat_checkpoint = root / "chat.pt"
+            train_chat(Namespace(
+                data=str(chat_data), manifest=str(chat_manifest_path),
+                output=str(chat_checkpoint), base_checkpoint=str(checkpoint),
+                steps=1, batch_size=2, block_size=16, layers=1, heads=1,
+                embedding=16, dropout=0.0, learning_rate=1e-3, weight_decay=0.0,
+                grad_clip=1.0, validation_fraction=0.25, eval_every=1,
+                save_every=1, log_every=1, seed=9, device="cpu",
+            ))
+            chat_model, _, chat_meta = load_model(chat_checkpoint, "cpu")
+            chat_tokenizer = tokenizer_from_checkpoint(chat_meta)
+            self.assertEqual(chat_model.config.vocab_size, model.config.vocab_size)
+            self.assertEqual(chat_tokenizer.decode(chat_tokenizer.encode("درود")), "درود")
 
 
 if __name__ == "__main__":
