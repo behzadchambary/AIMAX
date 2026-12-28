@@ -113,3 +113,66 @@ python -m titan_core.chat --checkpoint artifacts/titan-chat.pt
 ```
 
 The instruction trainer masks the loss so only assistant response tokens are targets. System and user messages are context. These commands do not download pretrained weights or call hosted inference APIs. No trained TITAN checkpoint or user-authorized training corpus is included in this repository; software tests with random weights do not demonstrate useful answer quality. Model size, data volume, training duration, and hardware must be selected and evaluated before production use.
+
+
+## Expanded Stage 1 training, bilingual evaluation, and Stage 2 media pipeline
+
+Install the local runtime dependencies:
+
+```bash
+pip install -r requirements-titan-from-scratch.txt
+```
+
+The foundation trainer now supports linear warmup followed by cosine learning-rate decay:
+
+```bash
+python -m titan_core.train --corpus ./data/titan-corpus.bin --manifest ./data/titan-corpus.bin.manifest.json --steps 100000 --warmup-steps 2000 --learning-rate 3e-4 --min-lr 3e-5 --batch-size 16 --block-size 256
+```
+
+The bilingual evaluation JSONL format is one record per line:
+
+```json
+{"language":"fa","prompt":"پایتخت فرانسه کجاست؟","answer":"پاریس","evidence":"پاریس پایتخت فرانسه است."}
+{"language":"en","prompt":"What is the capital of Japan?","answer":"Tokyo","evidence":"Tokyo is the capital of Japan."}
+```
+
+Run held-out evaluation and save a machine-readable report:
+
+```bash
+python -m titan_core.evaluate --checkpoint artifacts/titan-stage1.pt --dataset data/eval-fa-en.jsonl --output artifacts/evaluation.json
+```
+
+The report separates Persian and English and includes normalized exact match, token F1, invalid UTF-8 replacement rate, and lexical overlap with supplied evidence. Evidence overlap is only a heuristic; it cannot establish factual truth or replace expert review and adversarial hallucination tests.
+
+### Paired image, audio, and video understanding
+
+The local media path uses Pillow for image decoding, PyTorch STFT plus an internally constructed mel filterbank for WAV audio features, and FFmpeg for sampled video frames. Install FFmpeg on the training/inference host for video. No pretrained encoders or external inference services are used.
+
+Each JSONL line points to a local media file and a human-written target answer:
+
+```json
+{"kind":"image","path":"media/photo-001.png","language":"fa","prompt":"در این تصویر چه چیزی دیده می‌شود؟","answer":"یک دوچرخه قرمز کنار دیوار است."}
+{"kind":"audio","path":"media/speech-001.wav","language":"en","prompt":"What is being said?","answer":"Please close the door."}
+{"kind":"video","path":"media/clip-001.mp4","language":"en","prompt":"Summarize the clip.","answer":"A person enters the room and sits down."}
+```
+
+Create a manifest that records both the dataset checksum and every referenced media file's checksum. The trainer rejects missing, changed, or path-escaping media assets:
+
+```bash
+python -m titan_core.multimodal_data --data data/multimodal.jsonl --rights-basis user-owned --rights-reference "owner-created or explicitly licensed media" --source-description "Reviewed Persian and English paired media examples" --languages fa,en
+python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --output artifacts/titan-unified.pt --steps 30000 --device cuda
+python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind image --media media/photo-001.png --prompt "Describe this image in Persian."
+python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind audio --media media/speech-001.wav --prompt "Transcribe and explain the speech."
+python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind video --media media/clip-001.mp4 --prompt "Summarize this video."
+```
+
+Multimodal batches are balanced across available modality/language groups and validation loss is reported by group. The first implementation is a paired-media-to-text training path; it does not yet generate images, speech, music, or video. Audio support currently accepts PCM WAV (8/16/32-bit); video preprocessing requires FFmpeg.
+
+## Explicit remaining work and acceptance gates
+
+- No owner-approved production-scale Persian/English training corpus has been supplied or trained. The current byte tokenizer is a correctness-first bootstrap tokenizer and is inefficient for large-scale training.
+- No full foundation pretraining run has been executed; no production-quality base checkpoint exists.
+- The multimodal trainer, media decoders, and inference path have CPU smoke coverage, but no real-world trained image/audio/video checkpoint or human-reviewed perception benchmark exists.
+- The lexical evidence overlap metric is a warning signal, not a factuality verifier. A separate human-curated adversarial benchmark and review protocol is required before making hallucination-reduction claims.
+- GPU memory/time profiling, long-running training, checkpoint recovery under interruption, load testing, request queuing, and production security review remain required.
+- The memory and consent-gated continual-learning workstream remains intentionally excluded from this change set, as requested.
