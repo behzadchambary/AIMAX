@@ -77,7 +77,7 @@ def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str
         if language not in {"fa", "en"} or not isinstance(prompt, str) or not isinstance(reference, str):
             raise ValueError(f"Invalid evaluation record at line {index}; require language fa/en, prompt and answer.")
         evidence = row.get("evidence")
-        effective_prompt = (f"Use only the evidence. Do not guess; if it is insufficient, clearly say so.\\nEvidence: {evidence}\\nQuestion: {prompt}") if isinstance(evidence, str) and evidence.strip() else prompt
+        effective_prompt = (f"Use only the evidence. Do not guess; if it is insufficient, clearly say so.\nEvidence: {evidence}\nQuestion: {prompt}") if isinstance(evidence, str) and evidence.strip() else prompt
         prediction = greedy_generate(model, effective_prompt, tokenizer, device, max_new_tokens)
         evidence_terms = set(normalize(evidence).split()) if isinstance(evidence, str) else set()
         prediction_terms = set(normalize(prediction).split())
