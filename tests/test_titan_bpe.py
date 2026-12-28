@@ -59,7 +59,7 @@ class TitanBPETests(unittest.TestCase):
                 ]}
                 for i in range(4)
             ]
-            chat_data.write_text("\\n".join(__import__("json").dumps(row, ensure_ascii=False) for row in chat_rows) + "\\n", encoding="utf-8")
+            chat_data.write_text(chr(10).join(__import__("json").dumps(row, ensure_ascii=False) for row in chat_rows) + chr(10), encoding="utf-8")
             chat_manifest = create_manifest(
                 chat_data, chat_data, rights_basis="user-owned",
                 rights_reference="synthetic owner-authored chat examples",
