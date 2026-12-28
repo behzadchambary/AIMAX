@@ -219,3 +219,12 @@ python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt -
 Image preprocessing uses Pillow. PCM WAV audio is decoded internally; common compressed audio formats can be decoded locally through FFmpeg. Video frames are sampled locally through FFmpeg. CI installs FFmpeg and runs media-decoding integration tests when validating the branch.
 
 These are still supervised perception pathways: the model learns from human-written media/answer pairs. A successful smoke test verifies data flow, not semantic perception quality. No trained TITAN base or multimodal checkpoint has yet been produced from a large, reviewed corpus.
+### Corpus quality audit before any expensive training run
+
+Run the local audit before creating a large token corpus. It reports approximate Persian/Arabic-script and Latin-script coverage, duplicate-line ratio, line-length statistics, malformed Unicode replacement characters, and per-file counts:
+
+```bash
+python -m titan_core.audit_corpus --source ./training_text --output ./artifacts/corpus-audit.json
+```
+
+The audit is a data-quality aid, not a language classifier or a legal/privacy review. Inspect its report and the dataset rights manifest before training.
