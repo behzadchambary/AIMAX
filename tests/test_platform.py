@@ -559,6 +559,11 @@ def test_github_oauth_profile_flow_encrypts_token_and_checks_state(client, monke
     assert started.status_code == 302
     from urllib.parse import urlparse, parse_qs
     state = parse_qs(urlparse(started.headers["Location"]).query)["state"][0]
+    from aimax.integration_vault import decrypt_credential
+    with client.session_transaction() as oauth_session:
+        verifier_envelope = oauth_session["aimax_github_oauth_verifier"]
+        assert verifier_envelope.startswith("v1.")
+        assert decrypt_credential(verifier_envelope, user_id=1, provider="github-oauth-pkce") != verifier_envelope
     callback = client.get("/api/integrations/github/callback", query_string={"code":"oauth-code","state":state})
     assert callback.status_code == 200
     assert callback.get_json()["connected"] is True
