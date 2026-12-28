@@ -16,6 +16,7 @@ import torch
 
 from .bpe_tokenizer import tokenizer_from_checkpoint
 from .inference import load_model
+from .provenance import sha256_file
 
 
 def normalize(text: str) -> str:
@@ -98,6 +99,8 @@ def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str
         })
     report = {
         "checkpoint_step": int(metadata["step"]),
+        "checkpoint_sha256": sha256_file(checkpoint),
+        "dataset_sha256": sha256_file(dataset),
         "device": str(device),
         "sample_count": len(rows),
         "languages": {},
