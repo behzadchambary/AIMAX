@@ -85,7 +85,7 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             checkpoint = root / "unified.pt"
             args = Namespace(
                 data=str(data), manifest=str(manifest_path), output=str(checkpoint), resume=None, tokenizer=None, base_checkpoint=str(base_checkpoint),
-                steps=1, block_size=256, layers=1, heads=1, embedding=16,
+                steps=1, gradient_accumulation_steps=2, block_size=256, layers=1, heads=1, embedding=16,
                 dropout=0.0, learning_rate=1e-3, weight_decay=0.0, grad_clip=1.0,
                 validation_fraction=0.25, max_video_frames=2, max_eval_examples=2,
                 eval_every=1, save_every=1, log_every=1, seed=3, device="cpu",
