@@ -117,6 +117,9 @@ def learning_rate_at_step(step: int, total_steps: int, base_lr: float, min_lr: f
 
 
 def train(args: argparse.Namespace) -> None:
+    accumulation_steps = int(getattr(args, "gradient_accumulation_steps", 1))
+    if accumulation_steps < 1:
+        raise ValueError("gradient-accumulation-steps must be positive.")
     if min(args.steps, args.batch_size, args.eval_batches, args.eval_every, args.log_every, args.save_every) < 1:
         raise ValueError("steps, batch-size, eval-batches and eval-every must be positive.")
     if not 0.05 <= args.validation_fraction <= 0.4:
@@ -184,18 +187,21 @@ def train(args: argparse.Namespace) -> None:
         current_lr = learning_rate_at_step(step, args.steps, args.learning_rate, args.min_lr, args.warmup_steps)
         for group in optimizer.param_groups:
             group["lr"] = current_lr
-        indices = torch.randint(len(train_data), (args.batch_size,)).tolist()
-        samples = [train_data[index] for index in indices]
-        inputs = torch.stack([item[0] for item in samples]).to(device)
-        targets = torch.stack([item[1] for item in samples]).to(device)
         optimizer.zero_grad(set_to_none=True)
-        _, loss = model(inputs, targets)
-        if loss is None or not torch.isfinite(loss):
-            raise RuntimeError(f"Non-finite training loss at step {step}.")
-        loss.backward()
+        micro_losses = []
+        for _micro_step in range(accumulation_steps):
+            indices = torch.randint(len(train_data), (args.batch_size,)).tolist()
+            samples = [train_data[index] for index in indices]
+            inputs = torch.stack([item[0] for item in samples]).to(device)
+            targets = torch.stack([item[1] for item in samples]).to(device)
+            _, loss = model(inputs, targets)
+            if loss is None or not torch.isfinite(loss):
+                raise RuntimeError(f"Non-finite training loss at step {step}.")
+            (loss / accumulation_steps).backward()
+            micro_losses.append(float(loss.detach().cpu()))
         torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
         optimizer.step()
-        last_loss = float(loss.detach().cpu())
+        last_loss = sum(micro_losses) / len(micro_losses)
 
         if step == 1 or step % args.log_every == 0:
             print(
@@ -225,7 +231,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tokenizer", default=None, help="Learned TITAN BPE tokenizer JSON; required for .u16 corpora")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local checkpoint")
     parser.add_argument("--steps", type=int, default=1000, help="Total target steps, not additional steps")
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=16, help="Micro-batch size")
+    parser.add_argument("--gradient-accumulation-steps", type=int, default=1, help="Accumulate micro-batches before each optimizer update")
     parser.add_argument("--block-size", type=int, default=256)
     parser.add_argument("--layers", type=int, default=4)
     parser.add_argument("--heads", type=int, default=4)
