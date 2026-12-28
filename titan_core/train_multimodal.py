@@ -14,6 +14,7 @@ from pathlib import Path
 
 import torch
 
+from .bpe_tokenizer import BPETokenizer
 from .config import ModelConfig
 from .inference import load_model
 from .media import load_audio_features, load_image, load_video_frames
@@ -76,7 +77,16 @@ def train(args):
     random.Random(args.seed).shuffle(rows)
     split = max(1, min(len(rows)-1, int(len(rows) * (1 - args.validation_fraction))))
     train_rows, validation_rows = rows[:split], rows[split:]
-    config = ModelConfig(block_size=args.block_size, n_layer=args.layers,
+    tokenizer = BPETokenizer.load(args.tokenizer) if args.tokenizer else ByteTokenizer()
+    if args.tokenizer:
+        tokenizer_metadata = manifest.get("tokenizer", {})
+        from .provenance import sha256_file
+        if tokenizer_metadata.get("sha256") != sha256_file(args.tokenizer) or tokenizer_metadata.get("vocab_size") != tokenizer.vocab_size:
+            raise ValueError("BPE tokenizer does not match multimodal manifest.")
+    elif manifest.get("tokenizer"):
+        raise ValueError("Multimodal manifest declares BPE; pass --tokenizer.")
+    tokenizer_payload = tokenizer.to_dict() if args.tokenizer else None
+    config = ModelConfig(vocab_size=tokenizer.vocab_size, block_size=args.block_size, n_layer=args.layers,
                          n_head=args.heads, n_embd=args.embedding, dropout=args.dropout)
     modality = ModalityConfig(hidden_size=args.embedding, patch_size=16,
                               audio_features=80, max_video_frames=args.max_video_frames,
@@ -87,7 +97,6 @@ def train(args):
         raise RuntimeError("CUDA requested but unavailable.")
     model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
-    tokenizer = ByteTokenizer()
     best_validation = float("inf")
     start_step = 0
     if args.resume:
@@ -98,6 +107,8 @@ def train(args):
             raise ValueError("Resume checkpoint architecture does not match this run.")
         if checkpoint.get("data_sha256") != manifest["corpus"]["sha256"]:
             raise ValueError("Multimodal dataset changed; refusing unsafe resume.")
+        if checkpoint.get("tokenizer") != tokenizer_payload:
+            raise ValueError("Multimodal checkpoint tokenizer does not match this run.")
         model.load_state_dict(checkpoint["model"], strict=True)
         optimizer.load_state_dict(checkpoint["optimizer"])
         torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
@@ -150,6 +161,7 @@ def train(args):
                 "format": "titan-unified-v1", "step": step,
                 "config": config.to_dict(),
                 "modality_config": modality.__dict__,
+                "tokenizer": tokenizer_payload,
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "validation_loss": best_validation,
@@ -175,6 +187,7 @@ def build_parser():
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--output", default="artifacts/titan-unified.pt")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local unified checkpoint")
+    parser.add_argument("--tokenizer", default=None, help="Learned BPE tokenizer JSON; must match multimodal manifest")
     parser.add_argument("--steps", type=int, default=3000)
     parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--layers", type=int, default=4)
