@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 
-from titan_core.evaluate import normalize, token_f1
+from titan_core.evaluate import is_abstention, normalize, token_f1
 from titan_core.media import load_audio_features, load_image
 
 
@@ -14,6 +14,9 @@ class TitanMediaAndEvaluationTests(unittest.TestCase):
         self.assertEqual(normalize("  سلام، TITAN! "), normalize("سلام titan"))
         self.assertEqual(token_f1("سلام دنیا", "سلام دنیا"), 1.0)
         self.assertGreater(token_f1("the blue sky", "blue sky"), 0.5)
+        self.assertTrue(is_abstention("اطلاعات کافی ندارم"))
+        self.assertTrue(is_abstention("I cannot determine this from the evidence."))
+        self.assertFalse(is_abstention("The answer is Paris."))
 
     def test_local_image_preprocessing(self):
         try:
