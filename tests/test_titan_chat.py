@@ -20,6 +20,18 @@ class TitanChatRuntimeTests(unittest.TestCase):
         self.assertEqual(len(self.session.history), 1)
         self.assertEqual(self.session.history[0][0], "سلام")
 
+    def test_evidence_mode_is_included_in_prompt(self):
+        prompt = self.session._format_prompt(
+            "Answer only using the supplied evidence.\\nEvidence: Paris is in France.\\nQuestion: Where is Paris?"
+        )
+        rendered = self.session.tokenizer.decode(prompt)
+        self.assertIn("Paris is in France", rendered)
+        self.assertIn("Where is Paris?", rendered)
+
+    def test_chat_rejects_oversized_evidence(self):
+        with self.assertRaises(ValueError):
+            self.session.reply("question", evidence="x" * 8001)
+
     def test_chat_rejects_empty_message(self):
         with self.assertRaises(ValueError):
             self.session.reply("  ")
