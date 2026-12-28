@@ -257,3 +257,4 @@ python -m titan_core.prepare_data --source ./training_text --rights-basis other-
 ```
 
 This is an audit trail, not legal advice or independent proof that the data is lawful to use. The reviewer must actually complete the review before marking it approved.
+Multimodal training writes two distinct artifacts: the latest checkpoint (with optimizer and RNG state, used with --resume) and a best-validation inference checkpoint (default filename ends in .best.pt). Do not use the inference-only best checkpoint for resuming optimizer training.
