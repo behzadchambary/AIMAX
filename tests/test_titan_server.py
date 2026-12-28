@@ -40,6 +40,8 @@ class TitanServerTests(unittest.TestCase):
             body = json.loads(response.read())
         self.assertEqual(body["status"], "ready")
         self.assertEqual(body["engine"], "TITAN")
+        self.assertTrue(body["ready_for_inference"])
+        self.assertFalse(body["quality_validated"])
 
     def test_chat_requires_bearer_token(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
