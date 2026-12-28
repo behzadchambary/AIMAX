@@ -13,7 +13,9 @@ from .tokenizer import ByteTokenizer
 
 def load_model(checkpoint_path: str | Path, device: str | None = None):
     target = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    checkpoint = torch.load(checkpoint_path, map_location=target, weights_only=False)
+    checkpoint = torch.load(
+        checkpoint_path, map_location=target, weights_only=True
+    )
     if checkpoint.get("format") != "titan-from-scratch-v1":
         raise ValueError("Unsupported or non-TITAN checkpoint format.")
     config = ModelConfig.from_dict(checkpoint["config"])
