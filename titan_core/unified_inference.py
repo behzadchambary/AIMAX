@@ -6,6 +6,7 @@ from pathlib import Path
 
 import torch
 
+from .bpe_tokenizer import tokenizer_from_checkpoint
 from .config import ModelConfig
 from .media import load_audio_features, load_image, load_video_frames
 from .multimodal import ModalityConfig
@@ -52,7 +53,7 @@ def main():
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
     model, device, checkpoint = load_unified_model(args.checkpoint, args.device)
-    tokenizer = ByteTokenizer()
+    tokenizer = tokenizer_from_checkpoint(checkpoint)
     encoded = tokenizer.encode(f"User: {args.prompt}\nAssistant:")
     if not encoded:
         parser.error("Prompt must not be empty.")
