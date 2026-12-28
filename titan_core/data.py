@@ -38,7 +38,7 @@ def prepare_corpus(source: str | Path, destination: str | Path) -> int:
 
 
 class TokenBlockDataset(Dataset):
-    """Random-access next-byte windows within a fixed byte range."""
+    """Random-access next-token windows within a fixed token range."""
 
     def __init__(
         self,
