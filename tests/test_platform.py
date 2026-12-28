@@ -145,6 +145,48 @@ def test_titan_code_review_rejects_unsupported_extensions(client):
     assert response.get_json()["error"] == "unsupported_code_file"
 
 
+
+def test_integrations_require_explicit_scoped_consent_and_can_be_revoked(client):
+    assert register(client).status_code == 201
+    catalog = client.get("/api/integrations").get_json()
+    assert catalog["ok"] is True
+    assert {item["id"] for item in catalog["catalog"]} >= {"github", "render", "google", "browser"}
+
+    invalid = client.post("/api/integrations/requests", json={
+        "provider": "github", "scopes": ["admin:everything"]
+    })
+    assert invalid.status_code == 400
+
+    requested = client.post("/api/integrations/requests", json={
+        "provider": "github", "scopes": ["repositories:read", "checks:read"]
+    })
+    assert requested.status_code == 201
+    grant = requested.get_json()["grant"]
+    assert grant["status"] == "requested"
+    assert "no" not in requested.get_json()["message"].lower()
+
+    consented = client.post(f"/api/integrations/requests/{grant['id']}/consent")
+    assert consented.status_code == 200
+    assert consented.get_json()["grant"]["status"] == "consented"
+    assert "هنوز لازم است" in consented.get_json()["message"]
+
+    revoked = client.delete(f"/api/integrations/requests/{grant['id']}")
+    assert revoked.status_code == 200
+    assert revoked.get_json()["grant"]["status"] == "revoked"
+    assert client.get("/api/integrations").get_json()["grants"][0]["status"] == "revoked"
+
+
+def test_integration_grants_are_private_to_the_owning_user(client):
+    assert register(client).status_code == 201
+    grant = client.post("/api/integrations/requests", json={
+        "provider": "render", "scopes": ["services:read"]
+    }).get_json()["grant"]
+    client.post("/api/auth/logout")
+    assert register(client, "other@example.com").status_code == 201
+    assert client.post(f"/api/integrations/requests/{grant['id']}/consent").status_code == 404
+    assert client.delete(f"/api/integrations/requests/{grant['id']}").status_code == 404
+
+
 def test_chat_requires_local_titan_model_and_does_not_fake_reply(client):
     assert register(client).status_code == 201
     response = client.post("/api/chat", json={
