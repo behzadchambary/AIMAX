@@ -14,11 +14,25 @@
 Deliverables:
 1. UTF-8 byte tokenizer (bootstrap tokenizer, 256 token IDs).
 2. Decoder-only causal Transformer with random initialization.
-3. Local corpus preparation, memory-mapped data windows, training CLI.
+3. Local corpus preparation, memory-mapped data windows, rights/provenance manifests, and training CLI.
 4. Atomic checkpointing and local checkpoint inference.
-5. Unit tests for tokenization, model forward/loss, context limits, and data preparation.
+5. Contiguous train/validation split, resumable optimizer/model/RNG checkpoints, and checksum validation for corpus manifests.
+6. Unit tests for tokenization, model forward/loss, context limits, data preparation, checkpoint restoration, and provenance tamper detection.
 
 Initial implementation lives in `titan_core/`. It is a research/bootstrap model, not yet a useful general assistant. Byte tokenization is deliberately simple and inefficient; a learned tokenizer is a later Stage 1 milestone after a sufficiently large, licensed corpus is available.
+
+
+
+Every training corpus must have a manifest declaring a rights basis, a reference, source description, languages, source-file checksums, and the final corpus checksum. The trainer rejects missing manifests or a corpus whose checksum has changed. This records declared provenance; it does not replace a human legal review.
+
+Example local workflow:
+
+```bash
+python -m titan_core.prepare_data --source ./training_text --output ./data/titan-corpus.bin --rights-basis user-owned --rights-reference 'owner-provided dataset' --source-description 'Owner-created Persian and English text' --languages fa,en
+python -m titan_core.train --corpus ./data/titan-corpus.bin --manifest ./data/titan-corpus.bin.manifest.json --steps 1000
+# Continue the same run later:
+python -m titan_core.train --corpus ./data/titan-corpus.bin --manifest ./data/titan-corpus.bin.manifest.json --steps 2000 --resume ./artifacts/titan-stage1.pt
+```
 
 Stage 1 exit criteria:
 - Reproducible training run on a declared CPU/GPU host.
