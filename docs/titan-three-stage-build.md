@@ -212,7 +212,7 @@ The same learned BPE vocabulary can be attached to the multimodal manifest, trai
 
 ```bash
 python -m titan_core.multimodal_data --data data/multimodal.jsonl --tokenizer data/titan-bpe.json --rights-basis user-owned --rights-reference "owner-created or explicitly licensed media" --source-description "Reviewed paired media" --languages fa,en
-python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --tokenizer data/titan-bpe.json --output artifacts/titan-unified.pt --steps 30000 --device cuda
+python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --base-checkpoint artifacts/titan-stage1.pt --output artifacts/titan-unified.pt --steps 30000 --device cuda
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind video --media media/clip.mp4 --prompt "این ویدئو را به فارسی خلاصه کن."
 ```
 
