@@ -26,9 +26,8 @@ from .train import save_checkpoint
 from .unified import TitanUnifiedModel
 
 
-def initialize_from_base(model: TitanUnifiedModel, checkpoint_path: str | Path, device: torch.device):
-    """Copy compatible text-model tensors from a trained local base checkpoint."""
-    base_model, _, metadata = load_model(checkpoint_path, str(device))
+def initialize_from_base(model: TitanUnifiedModel, base_model: torch.nn.Module):
+    """Copy compatible text-model tensors from an already loaded local base model."""
     if base_model.config.to_dict() != model.config.to_dict():
         raise ValueError("Base checkpoint architecture must exactly match multimodal text architecture.")
     target = model.state_dict()
@@ -39,7 +38,8 @@ def initialize_from_base(model: TitanUnifiedModel, checkpoint_path: str | Path, 
     for key, value in source.items():
         target[key] = value.detach().clone()
     model.load_state_dict(target, strict=True)
-    return metadata
+    return None
+
 
 def prepare_record(row, tokenizer, block_size, root):
     kind, prompt, answer = row.get("kind"), row.get("prompt"), row.get("answer")
@@ -126,7 +126,8 @@ def train(args):
         raise RuntimeError("CUDA requested but unavailable.")
     model.to(device)
     if args.base_checkpoint:
-        base_model_metadata = initialize_from_base(model, args.base_checkpoint, device)
+        initialize_from_base(model, base_model)
+        del base_model
     base_checkpoint_sha256 = sha256_file(args.base_checkpoint) if args.base_checkpoint else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     best_validation = float("inf")
