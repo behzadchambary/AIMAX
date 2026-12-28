@@ -219,7 +219,7 @@ def train(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--corpus", required=True, help="Prepared raw-byte .bin corpus")
+    parser.add_argument("--corpus", required=True, help="Prepared byte .bin corpus or learned-token .u16 corpus")
     parser.add_argument("--output", default="artifacts/titan-stage1.pt")
     parser.add_argument("--manifest", required=True, help="Rights and checksum manifest created by prepare_data")
     parser.add_argument("--tokenizer", default=None, help="Learned TITAN BPE tokenizer JSON; required for .u16 corpora")
