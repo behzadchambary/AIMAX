@@ -267,3 +267,4 @@ python -m titan_core.train --corpus data/titan-corpus.u16 --manifest data/titan-
 ```
 
 This is a configurable research-scale starting point, not a validated frontier model or a guarantee that it fits a particular GPU. Profile memory and throughput first; increase context, batch, or model size only after measured capacity. Training at this scale requires a substantial, rights-cleared corpus and a dedicated GPU host; Render Free and an Android phone are not suitable for this pretraining run.
+Base pretraining also keeps a separate best-validation checkpoint (default suffix .best.pt) alongside the latest resumable checkpoint. The latest checkpoint preserves optimizer/RNG state; the best checkpoint is suitable for evaluation, instruction fine-tuning, and multimodal initialization.
