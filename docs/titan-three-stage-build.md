@@ -199,3 +199,23 @@ python -m titan_core.chat --checkpoint artifacts/titan-chat.pt
 
 
 The local chat API also accepts an optional `evidence` string (maximum 8,000 characters) with each chat request. When supplied, TITAN is instructed to answer only from that evidence and abstain if it is insufficient. This is a prompt-level grounding aid, not a formal guarantee against hallucinations. The API bounds concurrent generations and returns HTTP 503 with a retry hint when the model is busy.
+
+### More scalable base training and one shared tokenizer across modalities
+
+Base pretraining now supports gradient accumulation. The batch-size argument is the micro-batch size; gradient-accumulation-steps multiplies the effective batch size without requiring all examples to fit in memory at once:
+
+```bash
+python -m titan_core.train --corpus data/titan-corpus.u16 --manifest data/titan-corpus.u16.manifest.json --tokenizer data/titan-bpe.json --steps 100000 --batch-size 2 --gradient-accumulation-steps 8 --block-size 512 --device cuda
+```
+
+The same learned BPE vocabulary can be attached to the multimodal manifest, trained jointly with paired media, and reused at inference:
+
+```bash
+python -m titan_core.multimodal_data --data data/multimodal.jsonl --tokenizer data/titan-bpe.json --rights-basis user-owned --rights-reference "owner-created or explicitly licensed media" --source-description "Reviewed paired media" --languages fa,en
+python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --tokenizer data/titan-bpe.json --output artifacts/titan-unified.pt --steps 30000 --device cuda
+python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind video --media media/clip.mp4 --prompt "این ویدئو را به فارسی خلاصه کن."
+```
+
+Image preprocessing uses Pillow. PCM WAV audio is decoded internally; common compressed audio formats can be decoded locally through FFmpeg. Video frames are sampled locally through FFmpeg. CI installs FFmpeg and runs media-decoding integration tests when validating the branch.
+
+These are still supervised perception pathways: the model learns from human-written media/answer pairs. A successful smoke test verifies data flow, not semantic perception quality. No trained TITAN base or multimodal checkpoint has yet been produced from a large, reviewed corpus.
