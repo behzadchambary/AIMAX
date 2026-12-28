@@ -529,3 +529,60 @@ def test_integration_credential_vault_requires_a_valid_key(monkeypatch):
     monkeypatch.setenv("AIMAX_INTEGRATION_ENCRYPTION_KEY", "not-a-32-byte-key")
     with pytest.raises(CredentialVaultError):
         encrypt_credential("secret", user_id=1, provider="github")
+
+def test_github_oauth_profile_flow_encrypts_token_and_checks_state(client, monkeypatch):
+    import base64
+    import importlib
+    from aimax.models import IntegrationCredential
+    assert register(client).status_code == 201
+    monkeypatch.setenv("AIMAX_GITHUB_OAUTH_CLIENT_ID", "test-client")
+    monkeypatch.setenv("AIMAX_GITHUB_OAUTH_CLIENT_SECRET", "test-secret")
+    monkeypatch.setenv("AIMAX_GITHUB_OAUTH_REDIRECT_URI", "https://aimax.example/api/integrations/github/callback")
+    monkeypatch.setenv("AIMAX_INTEGRATION_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"z" * 32).decode())
+    api_module = importlib.import_module("aimax.api")
+    class FakeResponse:
+        def __init__(self, data): self.data = data
+        def raise_for_status(self): return None
+        def json(self): return self.data
+    calls = []
+    def fake_post(url, **kwargs):
+        calls.append(("post", url, kwargs))
+        return FakeResponse({"access_token": "github-secret-token", "token_type": "bearer", "scope": "read:user"})
+    def fake_get(url, **kwargs):
+        calls.append(("get", url, kwargs))
+        return FakeResponse({"id": 12345, "login": "aimax-test"})
+    monkeypatch.setattr(api_module.requests, "post", fake_post)
+    monkeypatch.setattr(api_module.requests, "get", fake_get)
+    grant = client.post("/api/integrations/requests", json={"provider": "github", "scopes": ["profile:read"]}).get_json()["grant"]
+    assert client.post(f"/api/integrations/requests/{grant['id']}/consent").status_code == 200
+    started = client.get("/api/integrations/github/authorize")
+    assert started.status_code == 302
+    from urllib.parse import urlparse, parse_qs
+    state = parse_qs(urlparse(started.headers["Location"]).query)["state"][0]
+    callback = client.get("/api/integrations/github/callback", query_string={"code":"oauth-code","state":state})
+    assert callback.status_code == 200
+    assert callback.get_json()["connected"] is True
+    credential = IntegrationCredential.query.filter_by(provider="github").one()
+    assert "github-secret-token" not in credential.ciphertext
+    from aimax.integration_vault import decrypt_credential
+    assert decrypt_credential(credential.ciphertext, user_id=1, provider="github") == "github-secret-token"
+    assert client.get("/api/integrations").get_json()["credentials"][0]["connected"] is True
+    assert [call[0] for call in calls] == ["post", "get"]
+
+
+def test_github_oauth_rejects_bad_state_and_overbroad_requested_scopes(client, monkeypatch):
+    assert register(client).status_code == 201
+    monkeypatch.setenv("AIMAX_GITHUB_OAUTH_CLIENT_ID", "test-client")
+    monkeypatch.setenv("AIMAX_GITHUB_OAUTH_REDIRECT_URI", "https://aimax.example/api/integrations/github/callback")
+    grant = client.post("/api/integrations/requests", json={"provider": "github", "scopes": ["profile:read", "repositories:write"]}).get_json()["grant"]
+    client.post(f"/api/integrations/requests/{grant['id']}/consent")
+    blocked = client.get("/api/integrations/github/authorize")
+    assert blocked.status_code == 409
+    assert blocked.get_json()["error"] == "github_app_required"
+    grant2 = client.post("/api/integrations/requests", json={"provider": "github", "scopes": ["profile:read"]}).get_json()["grant"]
+    client.post(f"/api/integrations/requests/{grant2['id']}/consent")
+    started = client.get("/api/integrations/github/authorize")
+    assert started.status_code == 302
+    denied = client.get("/api/integrations/github/callback", query_string={"code":"x","state":"forged"})
+    assert denied.status_code == 400
+    assert denied.get_json()["error"] == "oauth_state_invalid"
