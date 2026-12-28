@@ -32,7 +32,7 @@ class ChatSession:
         for question, answer in self.history[-self.max_history_turns:]:
             pieces.append(f"User: {question}\nAssistant: {answer}\n")
         pieces.append(f"User: {user_text}\nAssistant:")
-        tokens = self.tokenizer.encode("\n".join(pieces))
+        tokens = self.tokenizer.encode("".join(pieces))
         # Preserve the newest user message when the byte-level context is full.
         return tokens[-self.model.config.block_size:]
 
