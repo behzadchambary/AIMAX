@@ -187,6 +187,59 @@ def test_integration_grants_are_private_to_the_owning_user(client):
     assert client.delete(f"/api/integrations/requests/{grant['id']}").status_code == 404
 
 
+
+def test_titan_sandbox_requires_consent_and_explicit_confirmation(client, monkeypatch):
+    assert register(client).status_code == 201
+    payload = {
+        "confirm_execution": True,
+        "command_id": "python_compile",
+        "files": [{"path": "main.py", "content": "print('safe')"}],
+    }
+    blocked = client.post("/api/titan/code/execute", json=payload)
+    assert blocked.status_code == 403
+    assert blocked.get_json()["error"] == "sandbox_consent_required"
+
+    grant = client.post("/api/integrations/requests", json={
+        "provider": "render", "scopes": ["sandbox:execute"]
+    }).get_json()["grant"]
+    assert client.post(f"/api/integrations/requests/{grant['id']}/consent").status_code == 200
+
+    unconfirmed = client.post("/api/titan/code/execute", json={
+        **payload, "confirm_execution": False
+    })
+    assert unconfirmed.status_code == 403
+    assert unconfirmed.get_json()["error"] == "execution_confirmation_required"
+
+    import sys, types, asyncio
+    fake = types.ModuleType("aimax.titan_sandbox")
+    async def fake_run(files, command, timeout_seconds=120):
+        assert files[0]["path"] == "main.py"
+        assert command == "python -m compileall -q ."
+        return {"sandbox_id":"sbx-test","exit_code":0,"stdout":"","stderr":"",
+                "output_truncated":False,"network_policy":"deny-all"}
+    fake.run_code_in_sandbox = fake_run
+    monkeypatch.setitem(sys.modules, "aimax.titan_sandbox", fake)
+    result = client.post("/api/titan/code/execute", json=payload)
+    assert result.status_code == 200
+    assert result.get_json()["execution_performed"] is True
+    assert result.get_json()["result"]["network_policy"] == "deny-all"
+
+
+def test_titan_sandbox_rejects_arbitrary_commands_and_unsafe_paths(client):
+    assert register(client).status_code == 201
+    grant = client.post("/api/integrations/requests", json={
+        "provider": "render", "scopes": ["sandbox:execute"]
+    }).get_json()["grant"]
+    client.post(f"/api/integrations/requests/{grant['id']}/consent")
+    base = {"confirm_execution": True, "files":[{"path":"main.py","content":"pass"}]}
+    bad_command = client.post("/api/titan/code/execute", json={**base,"command_id":"bash"})
+    assert bad_command.status_code == 400
+    bad_path = client.post("/api/titan/code/execute", json={
+        **base,"command_id":"python_compile","files":[{"path":"../escape.py","content":"pass"}]
+    })
+    assert bad_path.status_code == 400
+
+
 def test_chat_requires_local_titan_model_and_does_not_fake_reply(client):
     assert register(client).status_code == 201
     response = client.post("/api/chat", json={
