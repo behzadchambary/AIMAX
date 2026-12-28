@@ -106,6 +106,10 @@ def train(args):
         tokenizer_payload = tokenizer.to_dict() if args.tokenizer else None
         config = ModelConfig(vocab_size=tokenizer.vocab_size, block_size=args.block_size, n_layer=args.layers,
                              n_head=args.heads, n_embd=args.embedding, dropout=args.dropout)
+    if tokenizer_payload is not None and not manifest.get("tokenizer"):
+        raise ValueError("A learned tokenizer requires its checksum in the multimodal manifest.")
+    if tokenizer_payload is None and manifest.get("tokenizer"):
+        raise ValueError("Multimodal manifest requires a learned tokenizer checkpoint or --tokenizer.")
     if args.tokenizer:
         tokenizer_metadata = manifest.get("tokenizer", {})
         if tokenizer_metadata.get("sha256") != sha256_file(args.tokenizer) or tokenizer_metadata.get("vocab_size") != tokenizer.vocab_size:
