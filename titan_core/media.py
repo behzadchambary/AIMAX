@@ -146,11 +146,24 @@ def load_video_frames(
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(source)
+    try:
+        probe = subprocess.run([
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(source),
+        ], check=True, capture_output=True, text=True, timeout=30)
+        duration = float(probe.stdout.strip())
+    except FileNotFoundError as exc:
+        raise RuntimeError("Video preprocessing requires FFmpeg and ffprobe on PATH.") from exc
+    except (subprocess.CalledProcessError, ValueError) as exc:
+        raise ValueError("Could not determine video duration for even temporal sampling.") from exc
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Video duration must be finite and positive.")
+    effective_fps = min(sample_fps, max_frames / duration)
     with tempfile.TemporaryDirectory(prefix="titan-video-") as directory:
         pattern = str(Path(directory) / "frame-%04d.png")
         command = [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(source),
-            "-vf", f"fps={sample_fps},scale={size}:{size}:force_original_aspect_ratio=decrease,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2",
+            "-vf", f"fps={effective_fps:.8f},scale={size}:{size}:force_original_aspect_ratio=decrease,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2",
             "-frames:v", str(max_frames), pattern,
         ]
         try:
