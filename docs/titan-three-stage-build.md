@@ -19,7 +19,7 @@ Deliverables:
 5. Contiguous train/validation split, resumable optimizer/model/RNG checkpoints, and checksum validation for corpus manifests.
 6. Unit tests for tokenization, model forward/loss, context limits, data preparation, checkpoint restoration, and provenance tamper detection.
 
-Initial implementation lives in `titan_core/`. It is a research/bootstrap model, not yet a useful general assistant. Byte tokenization is deliberately simple and inefficient; a learned tokenizer is a later Stage 1 milestone after a sufficiently large, licensed corpus is available.
+Initial implementation lives in `titan_core/`. It includes a byte-token bootstrap path and an optional custom BPE tokenizer learned from the supplied local corpus. It remains a research model, not yet a useful general assistant.
 
 
 
@@ -67,10 +67,10 @@ Training a competitive foundation model from zero requires a large, legally usab
 
 ## Current implementation status
 
-- Stage 1: the small random-initialized text Transformer, byte tokenizer, corpus preparation, rights/provenance manifest, resumable trainer, checkpoint inference, and unit tests are present. CI has passed the Stage 1 test suite; no useful TITAN weights have been trained yet.
-- Stage 2: initial randomly initialized image-patch, audio-feature, sampled-video-frame encoders, and modality-token fusion are present in `titan_core/multimodal.py`. These are architecture scaffolds only: there are no modality-specific training corpora, decoders, learned weights, or generation pipelines yet.
+- Stage 1: random-initialized text Transformer, byte and learned BPE tokenizers, UTF-8/uint16 corpus preparation, tokenizer/corpus provenance, warmup/cosine schedule, resumable trainer, checkpoint-specific inference/chat/API, assistant-only fine-tuning from a trained base checkpoint, bilingual evaluation, and unit tests are present. No useful TITAN weights have been trained yet.
+- Stage 2: random-initialized image-patch, audio log-mel, sampled-video-frame encoders and modality fusion are present. Local image/WAV/FFmpeg preprocessing, paired-media dataset manifests, balanced multimodal-to-text training, validation by modality/language, and local media-conditioned inference are implemented and have CPU smoke coverage. There are still no trained multimodal weights, human-reviewed perception benchmarks, or media generation decoders.
 - Stage 3: an approval-gated action proposal/execution core and append-only audit log are present in `titan_core/agentic_workspace.py`. It has no live GitHub, browser, or Render handlers registered by default. The host app must provide authenticated, least-privilege adapters; deployment and destructive operations require owner approval.
-- The CI workflow now compiles the complete TITAN package and discovers both Stage 1 and Stage 2/3 tests.
+- The CI workflow compiles the TITAN package and tests language training, BPE, chat fine-tuning, local media preprocessing, paired multimodal training, and inference/checkpoint loading. A passing CPU smoke test does not prove model quality or GPU-scale readiness.
 
 Code being present in Git does not mean a model has been trained or a live integration is operational. Model weights, a training corpus, benchmark results, multimodal decoders, live connectors, and production inference remain outstanding until produced and verified.
 
