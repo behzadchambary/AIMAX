@@ -12,6 +12,7 @@ from .bpe_tokenizer import tokenizer_from_checkpoint
 from .evaluate import is_abstention, normalize, token_f1
 from .media import load_audio_features, load_image, load_video_frames
 from .multimodal_data import validate_multimodal_manifest
+from .provenance import sha256_file
 from .unified_inference import load_unified_model
 
 
@@ -82,7 +83,7 @@ def evaluate_multimodal(checkpoint_path: str, data_path: str, manifest_path: str
             "prediction": prediction,
             "reference": reference,
         })
-    report = {"checkpoint_step": int(checkpoint["step"]), "dataset_sha256": manifest["corpus"]["sha256"], "sample_count": len(rows), "groups": {}}
+    report = {"checkpoint_step": int(checkpoint["step"]), "checkpoint_sha256": sha256_file(checkpoint_path), "dataset_sha256": manifest["corpus"]["sha256"], "sample_count": len(rows), "groups": {}}
     for (kind, language), samples in sorted(groups.items()):
         report["groups"][f"{kind}/{language}"] = {
             "count": len(samples),
