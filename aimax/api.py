@@ -260,7 +260,8 @@ def list_integrations():
     return jsonify({"ok":True,"catalog":[{"id":key,"name":value["name"],
         "scopes":[{"id":scope,"description":description} for scope,description in value["scopes"].items()]}
         for key,value in INTEGRATION_CATALOG.items()],
-        "grants":[item.public() for item in grants],\n        "credentials":[item.public() for item in IntegrationCredential.query.filter_by(user_id=current_user.id).all()]})
+        "grants":[item.public() for item in grants],
+        "credentials":[item.public() for item in IntegrationCredential.query.filter_by(user_id=current_user.id).all()]})
 
 @api.post("/integrations/requests")
 @login_required
