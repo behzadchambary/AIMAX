@@ -59,7 +59,8 @@ def main():
     modalities = load_modality(args.kind, args.media)
     if modalities:
         modalities = {key: value.to(device) for key, value in modalities.items()}
-        prefix_tokens = 49 if args.kind == "image" else 256 if args.kind == "audio" else 196
+        with torch.inference_mode():
+            prefix_tokens = model._prefix(modalities).shape[1]
     else:
         prefix_tokens = 0
     room = model.config.block_size - prefix_tokens
