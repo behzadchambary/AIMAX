@@ -119,6 +119,7 @@ def train(args: argparse.Namespace) -> None:
         dropout=args.dropout,
     )
     corpus_path = Path(args.corpus)
+    validate_manifest(corpus_path, args.manifest)
     corpus_size = corpus_path.stat().st_size
     split = int(corpus_size * (1.0 - args.validation_fraction))
     train_data = TokenBlockDataset(corpus_path, config.block_size, 0, split)
