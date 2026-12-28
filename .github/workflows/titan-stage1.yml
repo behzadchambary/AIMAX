@@ -80,6 +80,10 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_multimodal_pipeline.py' -v
+      - name: Test multimodal evaluation
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_multimodal_evaluation.py' -v
       - name: Test learned bilingual BPE tokenizer and base training
         env:
           PYTHONPATH: .
