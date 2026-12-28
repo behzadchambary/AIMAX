@@ -73,3 +73,18 @@ Training a competitive foundation model from zero requires a large, legally usab
 - The CI workflow now compiles the complete TITAN package and discovers both Stage 1 and Stage 2/3 tests.
 
 Code being present in Git does not mean a model has been trained or a live integration is operational. Model weights, a training corpus, benchmark results, multimodal decoders, live connectors, and production inference remain outstanding until produced and verified.
+
+
+## Unified multimodal language path
+
+`titan_core/unified.py` combines the locally initialized vision, audio-feature,
+and video-frame encoders with the same causal Transformer language core. Modality
+tokens are prepended as a conditioning context; the language head predicts the
+next UTF-8 byte tokens. Gradients flow through the modality encoders during
+paired training. The current Stage 2 tests cover text-only, image-conditioned,
+audio/video-conditioned forward passes, backpropagation, context limits, and
+generation mechanics.
+
+This is an executable neural architecture, not yet a useful trained multimodal
+assistant. Paired, rights-cleared multimodal datasets, preprocessing pipelines,
+training/evaluation jobs, and modality-native output decoders are still required.
