@@ -35,6 +35,11 @@ class TitanUnifiedModel(nn.Module):
         if modality_config.hidden_size != self.config.n_embd:
             raise ValueError("modality hidden_size must equal language n_embd")
         self.modality_encoder = TitanMultimodalEncoder(modality_config)
+        # Materialize the optional text projection before checkpointing so
+        # weights_only=True can safely load a fully initialized state dict.
+        self.modality_encoder.text_projection.initialize_parameters(
+            torch.empty(1, 1, self.config.n_embd)
+        )
         self.token_embedding = nn.Embedding(self.config.vocab_size, self.config.n_embd)
         self.position_embedding = nn.Embedding(self.config.block_size, self.config.n_embd)
         self.dropout = nn.Dropout(self.config.dropout)
