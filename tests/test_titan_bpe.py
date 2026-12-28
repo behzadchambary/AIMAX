@@ -6,7 +6,7 @@ from pathlib import Path
 from titan_core.bpe_tokenizer import BPETokenizer, tokenizer_from_checkpoint
 from titan_core.inference import load_model
 from titan_core.prepare_bpe_corpus import prepare
-from titan_core.provenance import create_manifest, write_manifest
+from titan_core.provenance import create_manifest, sha256_file, write_manifest
 from titan_core.train import train
 from titan_core.train_chat import train_chat
 
@@ -49,6 +49,7 @@ class TitanBPETests(unittest.TestCase):
             model, _, metadata = load_model(checkpoint, "cpu")
             tokenizer = tokenizer_from_checkpoint(metadata)
             self.assertGreater(model.config.vocab_size, 256)
+            self.assertEqual(metadata["corpus_sha256"], sha256_file(corpus))
             self.assertEqual(tokenizer.decode(tokenizer.encode("سلام hello")), "سلام hello")
 
             chat_data = root / "chats.jsonl"
