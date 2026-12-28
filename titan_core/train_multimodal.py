@@ -14,16 +14,32 @@ from pathlib import Path
 
 import torch
 
-from .bpe_tokenizer import BPETokenizer
+from .bpe_tokenizer import BPETokenizer, tokenizer_from_checkpoint
 from .config import ModelConfig
 from .inference import load_model
 from .media import load_audio_features, load_image, load_video_frames
 from .multimodal import ModalityConfig
 from .multimodal_data import validate_multimodal_manifest
+from .provenance import sha256_file
 from .tokenizer import ByteTokenizer
 from .train import save_checkpoint
 from .unified import TitanUnifiedModel
 
+
+def initialize_from_base(model: TitanUnifiedModel, checkpoint_path: str | Path, device: torch.device):
+    """Copy compatible text-model tensors from a trained local base checkpoint."""
+    base_model, _, metadata = load_model(checkpoint_path, str(device))
+    if base_model.config.to_dict() != model.config.to_dict():
+        raise ValueError("Base checkpoint architecture must exactly match multimodal text architecture.")
+    target = model.state_dict()
+    source = base_model.state_dict()
+    missing = [key for key, value in source.items() if key not in target or target[key].shape != value.shape]
+    if missing:
+        raise ValueError(f"Unified model is missing compatible base tensors: {missing[:5]}")
+    for key, value in source.items():
+        target[key] = value.detach().clone()
+    model.load_state_dict(target, strict=True)
+    return metadata
 
 def prepare_record(row, tokenizer, block_size, root):
     kind, prompt, answer = row.get("kind"), row.get("prompt"), row.get("answer")
@@ -77,17 +93,27 @@ def train(args):
     random.Random(args.seed).shuffle(rows)
     split = max(1, min(len(rows)-1, int(len(rows) * (1 - args.validation_fraction))))
     train_rows, validation_rows = rows[:split], rows[split:]
-    tokenizer = BPETokenizer.load(args.tokenizer) if args.tokenizer else ByteTokenizer()
+    base_model_metadata = None
+    if args.base_checkpoint:
+        base_model, device, base_model_metadata = load_model(args.base_checkpoint, args.device)
+        tokenizer = tokenizer_from_checkpoint(base_model_metadata)
+        if args.tokenizer and tokenizer.to_dict() != BPETokenizer.load(args.tokenizer).to_dict():
+            raise ValueError("Explicit tokenizer does not match the base checkpoint tokenizer.")
+        config = base_model.config
+        tokenizer_payload = base_model_metadata.get("tokenizer")
+    else:
+        tokenizer = BPETokenizer.load(args.tokenizer) if args.tokenizer else ByteTokenizer()
+        tokenizer_payload = tokenizer.to_dict() if args.tokenizer else None
+        config = ModelConfig(vocab_size=tokenizer.vocab_size, block_size=args.block_size, n_layer=args.layers,
+                             n_head=args.heads, n_embd=args.embedding, dropout=args.dropout)
     if args.tokenizer:
         tokenizer_metadata = manifest.get("tokenizer", {})
-        from .provenance import sha256_file
         if tokenizer_metadata.get("sha256") != sha256_file(args.tokenizer) or tokenizer_metadata.get("vocab_size") != tokenizer.vocab_size:
             raise ValueError("BPE tokenizer does not match multimodal manifest.")
-    elif manifest.get("tokenizer"):
-        raise ValueError("Multimodal manifest declares BPE; pass --tokenizer.")
-    tokenizer_payload = tokenizer.to_dict() if args.tokenizer else None
-    config = ModelConfig(vocab_size=tokenizer.vocab_size, block_size=args.block_size, n_layer=args.layers,
-                         n_head=args.heads, n_embd=args.embedding, dropout=args.dropout)
+    elif manifest.get("tokenizer") and not args.base_checkpoint:
+        raise ValueError("Multimodal manifest declares BPE; pass --tokenizer or --base-checkpoint.")
+    if manifest.get("tokenizer") and tokenizer_payload is not None and manifest["tokenizer"].get("vocab_size") != tokenizer.vocab_size:
+        raise ValueError("Multimodal manifest tokenizer vocabulary does not match checkpoint.")
     modality = ModalityConfig(hidden_size=args.embedding, patch_size=16,
                               audio_features=80, max_video_frames=args.max_video_frames,
                               dropout=args.dropout)
@@ -96,6 +122,9 @@ def train(args):
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but unavailable.")
     model.to(device)
+    if args.base_checkpoint:
+        base_model_metadata = initialize_from_base(model, args.base_checkpoint, device)
+    base_checkpoint_sha256 = sha256_file(args.base_checkpoint) if args.base_checkpoint else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     best_validation = float("inf")
     start_step = 0
@@ -109,6 +138,8 @@ def train(args):
             raise ValueError("Multimodal dataset changed; refusing unsafe resume.")
         if checkpoint.get("tokenizer") != tokenizer_payload:
             raise ValueError("Multimodal checkpoint tokenizer does not match this run.")
+        if checkpoint.get("base_checkpoint_sha256") != base_checkpoint_sha256:
+            raise ValueError("Multimodal resume base checkpoint does not match this run.")
         model.load_state_dict(checkpoint["model"], strict=True)
         optimizer.load_state_dict(checkpoint["optimizer"])
         torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
@@ -162,6 +193,7 @@ def train(args):
                 "config": config.to_dict(),
                 "modality_config": modality.__dict__,
                 "tokenizer": tokenizer_payload,
+                "base_checkpoint_sha256": base_checkpoint_sha256,
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "validation_loss": best_validation,
@@ -188,6 +220,7 @@ def build_parser():
     parser.add_argument("--output", default="artifacts/titan-unified.pt")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local unified checkpoint")
     parser.add_argument("--tokenizer", default=None, help="Learned BPE tokenizer JSON; must match multimodal manifest")
+    parser.add_argument("--base-checkpoint", default=None, help="Initialize multimodal text backbone and tokenizer from a trained local TITAN base checkpoint")
     parser.add_argument("--steps", type=int, default=3000)
     parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--layers", type=int, default=4)
