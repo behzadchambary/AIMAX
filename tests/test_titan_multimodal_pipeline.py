@@ -11,6 +11,7 @@ from titan_core.config import ModelConfig
 from titan_core.model import TitanLanguageModel
 from titan_core.multimodal import ModalityConfig
 from titan_core.train import save_checkpoint
+from titan_core.evaluate_multimodal import evaluate_multimodal
 from titan_core.multimodal_data import build_multimodal_manifest, validate_multimodal_manifest
 from titan_core.provenance import sha256_file, write_manifest
 from titan_core.train_multimodal import prepare_record, train
@@ -95,6 +96,9 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             self.assertEqual(model.config.block_size, 256)
             self.assertGreater(model.config.vocab_size, 256)
             self.assertEqual(tokenizer_from_checkpoint(meta).decode(tokenizer_from_checkpoint(meta).encode("TITAN blue")), "TITAN blue")
+            report = evaluate_multimodal(str(checkpoint), str(data), str(manifest_path), device_name="cpu", max_new_tokens=2)
+            self.assertEqual(report["sample_count"], 4)
+            self.assertIn("image/en", report["groups"])
             args.resume = str(checkpoint)
             args.steps = 2
             train(args)
