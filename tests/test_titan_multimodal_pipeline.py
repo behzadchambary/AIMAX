@@ -1,0 +1,81 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from argparse import Namespace
+
+import torch
+
+from titan_core.multimodal_data import build_multimodal_manifest, validate_multimodal_manifest
+from titan_core.provenance import write_manifest
+from titan_core.train_multimodal import prepare_record, train
+from titan_core.unified_inference import load_unified_model
+from titan_core.tokenizer import ByteTokenizer
+
+
+class TitanMultimodalPipelineTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is not installed")
+        self.Image = Image
+
+    def test_paired_image_preprocessing_and_manifest_integrity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "sample.png"
+            self.Image.new("RGB", (40, 40), (200, 30, 20)).save(image)
+            data = root / "pairs.jsonl"
+            rows = [{"kind":"image", "path":"sample.png", "language":"en", "prompt":"What is shown?", "answer":"A red square."}]
+            data.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
+            manifest = build_multimodal_manifest(
+                data, rights_basis="user-owned", rights_reference="owner-created test sample",
+                source_description="Synthetic unit test pair", languages=["en"],
+            )
+            manifest_path = root / "manifest.json"
+            write_manifest(manifest, manifest_path)
+            checked = validate_multimodal_manifest(data, manifest_path)
+            self.assertEqual(len(checked["multimodal_assets"]), 1)
+            inputs, targets, modalities = prepare_record(rows[0], ByteTokenizer(), 256, root)
+            self.assertEqual(tuple(inputs.shape)[0], 1)
+            self.assertEqual(tuple(targets.shape), tuple(inputs.shape))
+            self.assertEqual(tuple(modalities["images"].shape), (1, 3, 112, 112))
+            image.write_bytes(image.read_bytes() + b"tamper")
+            with self.assertRaises(ValueError):
+                validate_multimodal_manifest(data, manifest_path)
+
+    def test_one_step_multimodal_training_and_checkpoint_load(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "sample.png"
+            self.Image.new("RGB", (40, 40), (10, 100, 200)).save(image)
+            data = root / "pairs.jsonl"
+            rows = [
+                {"kind":"image", "path":"sample.png", "language":"en", "prompt":f"Describe item {i}", "answer":f"A blue object number {i}."}
+                for i in range(4)
+            ]
+            data.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            manifest = build_multimodal_manifest(
+                data, rights_basis="user-owned", rights_reference="synthetic test data",
+                source_description="Synthetic multimodal training smoke test", languages=["en"],
+            )
+            manifest_path = root / "manifest.json"
+            write_manifest(manifest, manifest_path)
+            checkpoint = root / "unified.pt"
+            args = Namespace(
+                data=str(data), manifest=str(manifest_path), output=str(checkpoint),
+                steps=1, block_size=256, layers=1, heads=1, embedding=16,
+                dropout=0.0, learning_rate=1e-3, weight_decay=0.0, grad_clip=1.0,
+                validation_fraction=0.25, max_video_frames=2, max_eval_examples=2,
+                eval_every=1, save_every=1, log_every=1, seed=3, device="cpu",
+            )
+            train(args)
+            model, device, meta = load_unified_model(checkpoint, "cpu")
+            self.assertEqual(meta["step"], 1)
+            self.assertEqual(device.type, "cpu")
+            self.assertEqual(model.config.block_size, 256)
+
+
+if __name__ == "__main__":
+    unittest.main()
