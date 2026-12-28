@@ -1,4 +1,4 @@
-"""Train TITAN's first language model from random initialization."""
+"""Train TITAN from random initialization with validation and resumable checkpoints."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import os
 import random
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import torch
 
@@ -20,16 +21,19 @@ def save_checkpoint(
     optimizer: torch.optim.Optimizer,
     step: int,
     loss: float,
+    corpus_size: int,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "format": "titan-from-scratch-v1",
-        "step": step,
-        "loss": loss,
+        "step": int(step),
+        "loss": float(loss),
+        "corpus_size": int(corpus_size),
         "config": model.config.to_dict(),
         "model": model.state_dict(),
         "optimizer": optimizer.state_dict(),
         "torch_rng_state": torch.get_rng_state(),
+        "cuda_rng_state": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
         "python_rng_state": random.getstate(),
     }
     fd, temporary = tempfile.mkstemp(prefix=path.name, dir=path.parent)
@@ -42,9 +46,60 @@ def save_checkpoint(
             os.unlink(temporary)
 
 
+def load_training_checkpoint(
+    path: Path,
+    model: TitanLanguageModel,
+    optimizer: torch.optim.Optimizer,
+    device: torch.device,
+    corpus_size: int,
+) -> int:
+    """Restore model, optimizer and RNG state from a trusted local checkpoint."""
+    checkpoint: dict[str, Any] = torch.load(
+        path, map_location=device, weights_only=True
+    )
+    if checkpoint.get("format") != "titan-from-scratch-v1":
+        raise ValueError("Unsupported checkpoint format.")
+    if checkpoint.get("config") != model.config.to_dict():
+        raise ValueError("Checkpoint model configuration does not match this run.")
+    if checkpoint.get("corpus_size") != corpus_size:
+        raise ValueError("Training corpus size changed; refusing unsafe resume.")
+    model.load_state_dict(checkpoint["model"])
+    optimizer.load_state_dict(checkpoint["optimizer"])
+    torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
+    if device.type == "cuda" and checkpoint.get("cuda_rng_state"):
+        torch.cuda.set_rng_state_all(checkpoint["cuda_rng_state"])
+    random.setstate(checkpoint["python_rng_state"])
+    return int(checkpoint["step"])
+
+
+@torch.no_grad()
+def estimate_loss(
+    model: TitanLanguageModel,
+    dataset: TokenBlockDataset,
+    device: torch.device,
+    batch_size: int,
+    batches: int,
+) -> float:
+    model.eval()
+    losses = []
+    for _ in range(batches):
+        indices = torch.randint(len(dataset), (batch_size,)).tolist()
+        samples = [dataset[index] for index in indices]
+        inputs = torch.stack([item[0] for item in samples]).to(device)
+        targets = torch.stack([item[1] for item in samples]).to(device)
+        _, loss = model(inputs, targets)
+        if loss is None or not torch.isfinite(loss):
+            raise RuntimeError("Validation produced a non-finite loss.")
+        losses.append(float(loss.cpu()))
+    model.train()
+    return sum(losses) / len(losses)
+
+
 def train(args: argparse.Namespace) -> None:
-    if args.steps < 1 or args.batch_size < 1:
-        raise ValueError("steps and batch-size must be positive.")
+    if min(args.steps, args.batch_size, args.eval_batches, args.eval_every) < 1:
+        raise ValueError("steps, batch-size, eval-batches and eval-every must be positive.")
+    if not 0.05 <= args.validation_fraction <= 0.4:
+        raise ValueError("validation-fraction must be between 0.05 and 0.4.")
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
@@ -52,6 +107,8 @@ def train(args: argparse.Namespace) -> None:
         raise RuntimeError("CUDA was requested but is not available.")
     torch.manual_seed(args.seed)
     random.seed(args.seed)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(args.seed)
 
     config = ModelConfig(
         block_size=args.block_size,
@@ -60,17 +117,31 @@ def train(args: argparse.Namespace) -> None:
         n_embd=args.embedding,
         dropout=args.dropout,
     )
-    dataset = TokenBlockDataset(args.corpus, config.block_size)
+    corpus_path = Path(args.corpus)
+    corpus_size = corpus_path.stat().st_size
+    split = int(corpus_size * (1.0 - args.validation_fraction))
+    train_data = TokenBlockDataset(corpus_path, config.block_size, 0, split)
+    validation_data = TokenBlockDataset(corpus_path, config.block_size, split, corpus_size)
+
     model = TitanLanguageModel(config).to(device)
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
+    start_step = 0
+    if args.resume:
+        start_step = load_training_checkpoint(
+            Path(args.resume), model, optimizer, device, corpus_size
+        )
+        print(f"resumed_from_step={start_step}", flush=True)
+
     model.train()
     last_loss = float("nan")
+    if start_step >= args.steps:
+        raise ValueError("Checkpoint already reached or exceeded requested total steps.")
 
-    for step in range(1, args.steps + 1):
-        indices = torch.randint(len(dataset), (args.batch_size,)).tolist()
-        samples = [dataset[index] for index in indices]
+    for step in range(start_step + 1, args.steps + 1):
+        indices = torch.randint(len(train_data), (args.batch_size,)).tolist()
+        samples = [train_data[index] for index in indices]
         inputs = torch.stack([item[0] for item in samples]).to(device)
         targets = torch.stack([item[1] for item in samples]).to(device)
         optimizer.zero_grad(set_to_none=True)
@@ -84,23 +155,30 @@ def train(args: argparse.Namespace) -> None:
 
         if step == 1 or step % args.log_every == 0:
             print(
-                f"step={step}/{args.steps} loss={last_loss:.5f} "
+                f"step={step}/{args.steps} train_loss={last_loss:.5f} "
                 f"device={device.type} parameters={sum(p.numel() for p in model.parameters()):,}",
                 flush=True,
             )
+        if step % args.eval_every == 0 or step == args.steps:
+            val_loss = estimate_loss(
+                model, validation_data, device, args.batch_size, args.eval_batches
+            )
+            print(f"step={step} validation_loss={val_loss:.5f}", flush=True)
+            model.train()
         if step % args.save_every == 0 or step == args.steps:
             save_checkpoint(
-                Path(args.output), model, optimizer, step, last_loss
+                Path(args.output), model, optimizer, step, last_loss, corpus_size
             )
 
-    print(f"training_complete checkpoint={args.output} final_loss={last_loss:.5f}")
+    print(f"training_complete checkpoint={args.output} final_train_loss={last_loss:.5f}")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", required=True, help="Prepared raw-byte .bin corpus")
     parser.add_argument("--output", default="artifacts/titan-stage1.pt")
-    parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--resume", default=None, help="Resume from a trusted local checkpoint")
+    parser.add_argument("--steps", type=int, default=1000, help="Total target steps, not additional steps")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--block-size", type=int, default=256)
     parser.add_argument("--layers", type=int, default=4)
@@ -110,6 +188,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--weight-decay", type=float, default=0.1)
     parser.add_argument("--grad-clip", type=float, default=1.0)
+    parser.add_argument("--validation-fraction", type=float, default=0.1)
+    parser.add_argument("--eval-every", type=int, default=100)
+    parser.add_argument("--eval-batches", type=int, default=10)
     parser.add_argument("--log-every", type=int, default=20)
     parser.add_argument("--save-every", type=int, default=100)
     parser.add_argument("--seed", type=int, default=1337)
