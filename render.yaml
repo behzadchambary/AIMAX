@@ -22,6 +22,10 @@ services:
         sync: false
       - key: AIMAX_OWNER_BOOTSTRAP_PASSWORD
         sync: false
+      - key: RENDER_API_KEY
+        sync: false
+      - key: RENDER_WORKSPACE_ID
+        sync: false
       - key: AIMAX_TITAN_ENGINE
         value: self_hosted
       - key: AIMAX_TITAN_MODEL_PATH
