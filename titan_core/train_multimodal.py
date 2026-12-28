@@ -41,7 +41,7 @@ def initialize_from_base(model: TitanUnifiedModel, base_model: torch.nn.Module):
     return None
 
 
-def prepare_record(row, tokenizer, block_size, root):
+def prepare_record(row, tokenizer, block_size, root, max_video_frames=4):
     kind, prompt, answer = row.get("kind"), row.get("prompt"), row.get("answer")
     language = row.get("language")
     if kind not in {"image", "audio", "video"} or language not in {"fa", "en"}:
@@ -61,7 +61,7 @@ def prepare_record(row, tokenizer, block_size, root):
     elif kind == "audio":
         modalities = {"audio_features": load_audio_features(media_path)}
     else:
-        modalities = {"video_frames": load_video_frames(media_path)}
+        modalities = {"video_frames": load_video_frames(media_path, max_frames=max_video_frames)}
     prefix = tokenizer.encode(f"User: {prompt}\nAssistant:")
     response = tokenizer.encode(" " + answer.strip() + "\n")
     if len(response) >= block_size:
@@ -168,7 +168,7 @@ def train(args):
     for step in range(start_step + 1, args.steps + 1):
         selected_group = random.choice(group_keys)
         row = random.choice(balanced_groups[selected_group])
-        inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root)
+        inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root, args.max_video_frames)
         modalities = {key: value.to(device) for key, value in modalities.items()}
         inputs, targets = inputs.to(device), targets.to(device)
         model.train()
@@ -186,7 +186,7 @@ def train(args):
             scores = {}
             with torch.inference_mode():
                 for validation in validation_rows[:args.max_eval_examples]:
-                    vx, vy, vm = prepare_record(validation, tokenizer, config.block_size, root)
+                    vx, vy, vm = prepare_record(validation, tokenizer, config.block_size, root, args.max_video_frames)
                     _, vl = model(vx.to(device), vy.to(device), {k:v.to(device) for k,v in vm.items()})
                     if vl is None or not torch.isfinite(vl):
                         raise RuntimeError("Multimodal validation loss is non-finite.")
