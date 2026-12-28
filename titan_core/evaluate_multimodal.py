@@ -26,6 +26,12 @@ def evaluate_multimodal(checkpoint_path: str, data_path: str, manifest_path: str
         raise ValueError("Multimodal evaluation dataset is empty.")
     model, device, checkpoint = load_unified_model(checkpoint_path, device_name)
     tokenizer = tokenizer_from_checkpoint(checkpoint)
+    checkpoint_tokenizer_sha = checkpoint.get("tokenizer_sha256")
+    manifest_tokenizer = manifest.get("tokenizer")
+    if bool(checkpoint_tokenizer_sha) != bool(manifest_tokenizer):
+        raise ValueError("Evaluation manifest and checkpoint tokenizer provenance do not match.")
+    if manifest_tokenizer and manifest_tokenizer.get("sha256") != checkpoint_tokenizer_sha:
+        raise ValueError("Evaluation dataset tokenizer checksum does not match checkpoint.")
     max_frames = checkpoint.get("modality_config", {}).get("max_video_frames", 4)
     groups = defaultdict(list)
     for index, row in enumerate(rows, 1):
