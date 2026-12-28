@@ -141,12 +141,16 @@ def github_oauth_authorize():
     if not client_id or not redirect_uri:
         return fail("تنظیمات GitHub OAuth در سرور کامل نیست.", 503, "github_oauth_not_configured")
     state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
     session["aimax_github_oauth_state"] = state
+    session["aimax_github_oauth_verifier"] = verifier
     session["aimax_github_oauth_created"] = int(time.time())
     from urllib.parse import urlencode
     url = "https://github.com/login/oauth/authorize?" + urlencode({
         "client_id": client_id, "redirect_uri": redirect_uri,
-        "scope": "read:user", "state": state
+        "scope": "read:user", "state": state,
+        "code_challenge": challenge, "code_challenge_method": "S256"
     })
     return redirect(url, code=302)
 
@@ -156,9 +160,10 @@ def github_oauth_authorize():
 def github_oauth_callback():
     """Validate one-time OAuth state, exchange the code, and encrypt the credential."""
     expected = session.pop("aimax_github_oauth_state", None)
+    verifier = session.pop("aimax_github_oauth_verifier", None)
     created = session.pop("aimax_github_oauth_created", 0)
     supplied = request.args.get("state", "")
-    if not expected or not supplied or not hmac.compare_digest(str(expected), supplied):
+    if not expected or not verifier or not supplied or not hmac.compare_digest(str(expected), supplied):
         return fail("اعتبارسنجی امنیتی OAuth ناموفق بود؛ دوباره اتصال را آغاز کنید.", 400, "oauth_state_invalid")
     if not isinstance(created, int) or time.time() - created > 600:
         return fail("درخواست OAuth منقضی شده است؛ دوباره اتصال را آغاز کنید.", 400, "oauth_state_expired")
@@ -181,7 +186,7 @@ def github_oauth_callback():
         token_response = requests.post(
             "https://github.com/login/oauth/access_token",
             data={"client_id": client_id, "client_secret": client_secret,
-                  "code": code, "redirect_uri": redirect_uri},
+                  "code": code, "redirect_uri": redirect_uri, "code_verifier": verifier},
             headers={"Accept": "application/json"},
             timeout=15
         )
@@ -203,7 +208,8 @@ def github_oauth_callback():
         if not isinstance(profile.get("id"), int) or not profile.get("login"):
             return fail("پاسخ پروفایل GitHub معتبر نیست.", 502, "github_profile_invalid")
         from .integration_vault import encrypt_credential, CredentialVaultError
-        encrypted = encrypt_credential(access_token, user_id=current_user.id, provider="github")
+        token_bundle = json.dumps({"access_token": access_token, "refresh_token": token_data.get("refresh_token")}, separators=(",", ":"))
+        encrypted = encrypt_credential(token_bundle, user_id=current_user.id, provider="github")
     except CredentialVaultError:
         return fail("خزانه رمزنگاری اعتبارنامه‌ها در سرور پیکربندی نشده است.", 503, "credential_vault_not_configured")
     except (requests.RequestException, ValueError, TypeError):
@@ -219,6 +225,8 @@ def github_oauth_callback():
     credential.token_type = str(token_data.get("token_type", "Bearer"))[:40]
     credential.granted_scopes = sorted(granted)
     credential.provider_subject = str(profile["id"])
+    expires_in = token_data.get("expires_in")
+    credential.expires_at = now_utc() + timedelta(seconds=int(expires_in)) if str(expires_in or "").isdigit() else None
     credential.revoked_at = None
     log_activity("github_oauth_connected", {"github_login": str(profile["login"])[:100], "scopes": sorted(granted)})
     db.session.add(DataAccessAudit(
