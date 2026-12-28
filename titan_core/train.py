@@ -12,7 +12,8 @@ import torch
 
 from .config import ModelConfig
 from .data import TokenBlockDataset
-from .model import TitanLanguageModel\nfrom .provenance import validate_manifest
+from .model import TitanLanguageModel
+from .provenance import validate_manifest
 
 
 def save_checkpoint(
