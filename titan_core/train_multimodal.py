@@ -41,6 +41,28 @@ def initialize_from_base(model: TitanUnifiedModel, base_model: torch.nn.Module):
     return None
 
 
+def save_best_inference_checkpoint(path: Path, model: TitanUnifiedModel, *, step: int, config: ModelConfig,
+                                  modality: ModalityConfig, tokenizer_payload, tokenizer_sha256,
+                                  base_checkpoint_sha256, data_sha256, validation_loss, validation_by_group):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "format": "titan-unified-v1", "checkpoint_kind": "best-inference", "step": int(step),
+        "config": config.to_dict(), "modality_config": modality.__dict__,
+        "tokenizer": tokenizer_payload, "tokenizer_sha256": tokenizer_sha256,
+        "base_checkpoint_sha256": base_checkpoint_sha256, "data_sha256": data_sha256,
+        "last_validation_loss": float(validation_loss),
+        "best_validation_loss": float(validation_loss), "validation_by_group": validation_by_group,
+        "model": model.state_dict(),
+    }
+    fd, temporary = tempfile.mkstemp(prefix=path.name, dir=path.parent)
+    os.close(fd)
+    try:
+        torch.save(payload, temporary)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
 def prepare_record(row, tokenizer, block_size, root, max_video_frames=4):
     kind, prompt, answer = row.get("kind"), row.get("prompt"), row.get("answer")
     language = row.get("language")
@@ -135,6 +157,7 @@ def train(args):
     base_checkpoint_sha256 = sha256_file(args.base_checkpoint) if args.base_checkpoint else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     best_validation = float("inf")
+    best_output = Path(args.best_output) if args.best_output else Path(args.output).with_name(Path(args.output).stem + ".best" + Path(args.output).suffix)
     last_validation = None
     last_validation_by_group = {}
     start_step = 0
@@ -198,9 +221,17 @@ def train(args):
                     scores.setdefault(key, []).append(float(vl.cpu()))
             means = {key: sum(values) / len(values) for key, values in sorted(scores.items())}
             last_validation = sum(sum(values) for values in scores.values()) / sum(len(values) for values in scores.values())
+            improved = last_validation < best_validation
             best_validation = min(best_validation, last_validation)
             last_validation_by_group = means
             print(f"step={step} validation_assistant_loss={last_validation:.5f} best={best_validation:.5f} by_group={means}", flush=True)
+            if improved:
+                save_best_inference_checkpoint(
+                    best_output, model, step=step, config=config, modality=modality,
+                    tokenizer_payload=tokenizer_payload, tokenizer_sha256=tokenizer_file_sha256,
+                    base_checkpoint_sha256=base_checkpoint_sha256, data_sha256=manifest["corpus"]["sha256"],
+                    validation_loss=last_validation, validation_by_group=means,
+                )
         if step % args.save_every == 0 or step == args.steps:
             path = Path(args.output)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +267,8 @@ def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True)
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--output", default="artifacts/titan-unified.pt")
+    parser.add_argument("--output", default="artifacts/titan-unified.pt", help="Latest resumable training checkpoint")
+    parser.add_argument("--best-output", default=None, help="Best validation inference checkpoint; defaults beside --output")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local unified checkpoint")
     parser.add_argument("--tokenizer", default=None, help="Learned BPE tokenizer JSON; must match multimodal manifest")
     parser.add_argument("--base-checkpoint", default=None, help="Initialize multimodal text backbone and tokenizer from a trained local TITAN base checkpoint")
