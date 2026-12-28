@@ -14,6 +14,7 @@ on:
       - "tests/test_titan_unified.py"
       - "tests/test_titan_chat.py"
       - "tests/test_titan_server.py"
+      - "tests/test_titan_chat_training.py"
       - "requirements-titan-from-scratch.txt"
       - ".github/workflows/titan-stage1.yml"
 jobs:
@@ -51,4 +52,8 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_server.py' -v
+      - name: Test assistant-only chat training
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_chat_training.py' -v
 
