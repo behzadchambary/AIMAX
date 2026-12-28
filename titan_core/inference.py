@@ -6,6 +6,7 @@ from pathlib import Path
 
 import torch
 
+from .bpe_tokenizer import tokenizer_from_checkpoint
 from .config import ModelConfig
 from .model import TitanLanguageModel
 from .tokenizer import ByteTokenizer
@@ -38,7 +39,7 @@ def main() -> None:
     if args.tokens < 0 or args.top_k < 1:
         parser.error("--tokens must be non-negative and --top-k must be positive")
     model, device, checkpoint = load_model(args.checkpoint, args.device)
-    tokenizer = ByteTokenizer()
+    tokenizer = tokenizer_from_checkpoint(checkpoint)
     encoded = tokenizer.encode(args.prompt)
     if not encoded:
         parser.error("Prompt must not be empty.")
