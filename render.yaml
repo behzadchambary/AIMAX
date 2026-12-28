@@ -24,6 +24,8 @@ services:
         sync: false
       - key: RENDER_API_KEY
         sync: false
+      - key: AIMAX_INTEGRATION_ENCRYPTION_KEY
+        sync: false
       - key: RENDER_WORKSPACE_ID
         sync: false
       - key: AIMAX_TITAN_ENGINE
