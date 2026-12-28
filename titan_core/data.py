@@ -54,10 +54,15 @@ class TokenBlockDataset(Dataset):
         if self.block_size < 2:
             raise ValueError("block_size must be at least 2.")
         self.file_size = self.path.stat().st_size
+        self.storage_dtype = torch.uint16 if self.path.suffix.lower() == ".u16" else torch.uint8
+        self.item_size = 2 if self.storage_dtype == torch.uint16 else 1
+        if self.file_size % self.item_size:
+            raise ValueError("Corpus file size is not aligned to its token storage width.")
+        self.total_tokens = self.file_size // self.item_size
         self.start = int(start)
-        self.end = self.file_size if end is None else int(end)
-        if not 0 <= self.start < self.end <= self.file_size:
-            raise ValueError("Dataset byte range is outside the corpus.")
+        self.end = self.total_tokens if end is None else int(end)
+        if not 0 <= self.start < self.end <= self.total_tokens:
+            raise ValueError("Dataset token range is outside the corpus.")
         self.length = self.end - self.start
         if self.length <= self.block_size:
             raise ValueError("Selected corpus split must exceed block_size.")
@@ -66,7 +71,7 @@ class TokenBlockDataset(Dataset):
     def _tensor(self) -> torch.Tensor:
         if self._data is None:
             self._data = torch.from_file(
-                str(self.path), shared=False, size=self.file_size, dtype=torch.uint8
+                str(self.path), shared=False, size=self.total_tokens, dtype=self.storage_dtype
             )
         return self._data
 
