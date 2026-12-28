@@ -160,7 +160,7 @@ Create a manifest that records both the dataset checksum and every referenced me
 
 ```bash
 python -m titan_core.multimodal_data --data data/multimodal.jsonl --rights-basis user-owned --rights-reference "owner-created or explicitly licensed media" --source-description "Reviewed Persian and English paired media examples" --languages fa,en
-python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --output artifacts/titan-unified.pt --steps 30000 --device cuda
+python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --base-checkpoint artifacts/titan-stage1.pt --output artifacts/titan-unified.pt --steps 30000 --device cuda
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind image --media media/photo-001.png --prompt "Describe this image in Persian."
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind audio --media media/speech-001.wav --prompt "Transcribe and explain the speech."
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind video --media media/clip-001.mp4 --prompt "Summarize this video."
@@ -170,7 +170,7 @@ Multimodal batches are balanced across available modality/language groups and va
 
 ## Explicit remaining work and acceptance gates
 
-- No owner-approved production-scale Persian/English training corpus has been supplied or trained. The current byte tokenizer is a correctness-first bootstrap tokenizer and is inefficient for large-scale training.
+- No owner-approved production-scale Persian/English training corpus has been supplied or trained. The custom BPE tokenizer is a from-scratch bootstrap implementation; its large-corpus throughput and vocabulary quality still require profiling and evaluation.
 - No full foundation pretraining run has been executed; no production-quality base checkpoint exists.
 - The multimodal trainer, media decoders, and inference path have CPU smoke coverage, but no real-world trained image/audio/video checkpoint or human-reviewed perception benchmark exists.
 - The lexical evidence overlap metric is a warning signal, not a factuality verifier. A separate human-curated adversarial benchmark and review protocol is required before making hallucination-reduction claims.
