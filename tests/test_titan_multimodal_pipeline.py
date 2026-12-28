@@ -98,6 +98,7 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             self.assertEqual(tokenizer_from_checkpoint(meta).decode(tokenizer_from_checkpoint(meta).encode("TITAN blue")), "TITAN blue")
             report = evaluate_multimodal(str(checkpoint), str(data), str(manifest_path), device_name="cpu", max_new_tokens=2)
             self.assertEqual(report["sample_count"], 4)
+            self.assertEqual(len(report["checkpoint_sha256"]), 64)
             self.assertIn("image/en", report["groups"])
             args.resume = str(checkpoint)
             args.steps = 2
