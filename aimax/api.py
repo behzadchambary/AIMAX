@@ -8,7 +8,7 @@ import base64
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from werkzeug.utils import secure_filename
 from datetime import timedelta, timezone
-from flask import Blueprint, request, jsonify, current_app, session
+from flask import Blueprint, request, jsonify, current_app, session, redirect
 import requests
 import re
 import time
