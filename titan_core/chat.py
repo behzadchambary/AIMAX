@@ -11,6 +11,7 @@ from pathlib import Path
 
 import torch
 
+from .bpe_tokenizer import tokenizer_from_checkpoint
 from .inference import load_model
 from .tokenizer import ByteTokenizer
 
@@ -33,7 +34,7 @@ class ChatSession:
             pieces.append(f"User: {question}\nAssistant: {answer}\n")
         pieces.append(f"User: {user_text}\nAssistant:")
         tokens = self.tokenizer.encode("".join(pieces))
-        # Preserve the newest user message when the byte-level context is full.
+        # Preserve the newest user message when the token context is full.
         return tokens[-self.model.config.block_size:]
 
     @torch.inference_mode()
@@ -61,8 +62,7 @@ class ChatSession:
             top_p=top_p,
             repetition_penalty=repetition_penalty,
         )
-        raw = bytes(output[0, len(prompt_ids):].tolist())
-        answer = raw.decode("utf-8", errors="ignore").strip()
+        answer = self.tokenizer.decode(output[0, len(prompt_ids):].tolist()).strip()
         for marker in ("\nUser:", "\nSystem:"):
             if marker in answer:
                 answer = answer.split(marker, 1)[0].strip()
@@ -79,7 +79,7 @@ def main() -> None:
     parser.add_argument("--tokens", type=int, default=160)
     args = parser.parse_args()
     model, device, checkpoint = load_model(Path(args.checkpoint), args.device)
-    session = ChatSession(model=model, device=device)
+    session = ChatSession(model=model, device=device, tokenizer=tokenizer_from_checkpoint(checkpoint))
     print(f"TITAN local chat | step={checkpoint['step']} | device={device}")
     print("Type /exit to quit. This runtime uses only the local checkpoint.")
     while True:
