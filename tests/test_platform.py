@@ -105,6 +105,45 @@ def test_owner_role_does_not_authorize_wrong_render_email(client, monkeypatch):
     assert client.get("/api/admin/overview").status_code == 403
 
 
+
+def test_titan_code_review_analyzes_uploaded_source_without_executing_it(client, monkeypatch):
+    from io import BytesIO
+    import aimax.api as api
+
+    assert register(client).status_code == 201
+    calls = {}
+    def fake_completion(messages, mode="chat"):
+        calls["messages"] = messages
+        calls["mode"] = mode
+        return "بررسی کد: یک ورودی باید اعتبارسنجی شود.", "local-test-model"
+
+    monkeypatch.setattr(api, "titan_completion", fake_completion)
+    monkeypatch.setattr(api, "search_knowledge", lambda *args, **kwargs: [])
+    response = client.post("/api/titan/code/review", data={
+        "question": "بررسی امنیتی انجام بده",
+        "files": (BytesIO(b"def hello():\\n    return 'world'\\n"), "sample.py"),
+    }, content_type="multipart/form-data")
+    payload = response.get_json()
+    assert response.status_code == 200
+    assert payload["ok"] is True
+    assert payload["execution_performed"] is False
+    assert payload["tests_run"] is False
+    assert payload["files"] == ["sample.py"]
+    assert payload["model"] == "local-test-model"
+    assert "UNTRUSTED SOURCE FILE" in calls["messages"][-1]["content"]
+
+
+def test_titan_code_review_rejects_unsupported_extensions(client):
+    from io import BytesIO
+
+    assert register(client).status_code == 201
+    response = client.post("/api/titan/code/review", data={
+        "files": (BytesIO(b"not a source file"), "payload.exe"),
+    }, content_type="multipart/form-data")
+    assert response.status_code == 415
+    assert response.get_json()["error"] == "unsupported_code_file"
+
+
 def test_chat_requires_local_titan_model_and_does_not_fake_reply(client):
     assert register(client).status_code == 201
     response = client.post("/api/chat", json={
