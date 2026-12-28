@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 import json
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,12 @@ def create_manifest(
             raise ValueError("other-reviewed requires reviewer, reviewed_at, and scope review metadata.")
         if rights_review.get("status") != "approved":
             raise ValueError("other-reviewed requires an explicit approved human review status.")
+        try:
+            review_time = datetime.fromisoformat(str(rights_review["reviewed_at"]).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("rights review timestamp must be ISO-8601.") from exc
+        if review_time.tzinfo is None:
+            raise ValueError("rights review timestamp must include a timezone.")
     normalized_languages = sorted({item.strip().lower() for item in languages if item.strip()})
     if not normalized_languages:
         raise ValueError("At least one language label is required.")
@@ -107,6 +114,12 @@ def validate_manifest(corpus_path: str | Path, manifest_path: str | Path) -> dic
             raise ValueError("This corpus requires a documented human rights review.")
         if review.get("status") != "approved" or any(not str(review.get(key, "")).strip() for key in ("reviewer", "reviewed_at", "scope")):
             raise ValueError("The human rights review must include approved status, reviewer, date, and scope.")
+        try:
+            review_time = datetime.fromisoformat(str(review["reviewed_at"]).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("The human rights review timestamp must be ISO-8601.") from exc
+        if review_time.tzinfo is None:
+            raise ValueError("The human rights review timestamp must include a timezone.")
     corpus = manifest.get("corpus", {})
     path = Path(corpus_path)
     if corpus.get("size_bytes") != path.stat().st_size:
