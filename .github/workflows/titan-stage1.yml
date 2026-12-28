@@ -67,6 +67,10 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_server.py' -v
+      - name: Test local API benchmark metrics
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_server_benchmark.py' -v
       - name: Test assistant-only chat training
         env:
           PYTHONPATH: .
