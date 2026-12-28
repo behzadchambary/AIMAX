@@ -53,12 +53,16 @@ class TitanMediaAndEvaluationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.mp4"
             subprocess.run([
-                "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
-                "-i", "color=c=red:s=64x64:d=2", "-pix_fmt", "yuv420p", "-y", str(path),
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1:r=2",
+                "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=1:r=2",
+                "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[v]",
+                "-map", "[v]", "-y", str(path),
             ], check=True, capture_output=True, timeout=30)
             frames = load_video_frames(path, size=32, max_frames=2, sample_fps=1.0)
             self.assertEqual(tuple(frames.shape), (1, 2, 3, 32, 32))
             self.assertTrue(torch.isfinite(frames).all())
+            self.assertGreater(float((frames[:, 0] - frames[:, 1]).abs().mean()), 0.1)
 
     def test_local_wav_to_log_mel_features(self):
         with tempfile.TemporaryDirectory() as tmp:
