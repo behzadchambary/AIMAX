@@ -151,3 +151,8 @@ For the free-budget core rollout, implement and test in this order:
 - Phone accounts are created on first successful verification. Existing email accounts can link a verified phone from **Settings → Connect phone number**. The account is then reusable for later phone sign-ins.
 - Remember-me cookies are HTTP-only, secure on Render, and configured for up to 30 days. Users may still be asked to sign in again if they sign out, clear browser data, or the session is revoked.
 - Users can override individual tool icons in Settings. Their choices are stored per account and override the global icon only for that user. The admin's published icon defaults remain available; tool names, descriptions, and functionality are not changed by icon preferences.
+
+
+### Encrypted provider credential vault
+
+The codebase includes an AES-256-GCM credential vault in `aimax/integration_vault.py`. Each ciphertext is authenticated against its owning user ID and provider name, preventing ciphertext from being copied between accounts or services. The vault refuses to operate without `AIMAX_INTEGRATION_ENCRYPTION_KEY`, which must be a URL-safe base64-encoded 32-byte key stored only in Render Environment. Credential metadata is never allowed to serialize ciphertext or plaintext. This vault is a storage primitive; it does not itself establish OAuth connections or validate provider tokens. Rotate keys only with an explicit re-encryption migration.
