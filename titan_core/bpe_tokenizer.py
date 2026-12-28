@@ -30,7 +30,7 @@ class BPETokenizer:
         sequences: Counter[tuple[int, ...]] = Counter()
         for text in texts:
             if text:
-                for unit in re.findall(r"\\s+|\\S+", text):
+                for unit in re.findall(r"\s+|\S+", text):
                     sequences[tuple(unit.encode("utf-8"))] += 1
         if not sequences:
             raise ValueError("At least one non-empty training document is required.")
