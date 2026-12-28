@@ -19,7 +19,7 @@ from .tokenizer import ByteTokenizer
 
 
 def train_chat(args: argparse.Namespace) -> None:
-    if min(args.steps, args.batch_size, args.eval_every, args.save_every) < 1:
+    if min(args.steps, args.batch_size, args.eval_every, args.save_every, args.log_every) < 1:
         raise ValueError("steps, batch-size, eval-every and save-every must be positive.")
     if not 0.05 <= args.validation_fraction <= 0.4:
         raise ValueError("validation-fraction must be between 0.05 and 0.4.")
