@@ -88,3 +88,28 @@ generation mechanics.
 This is an executable neural architecture, not yet a useful trained multimodal
 assistant. Paired, rights-cleared multimodal datasets, preprocessing pipelines,
 training/evaluation jobs, and modality-native output decoders are still required.
+
+
+## Local chat runtime and instruction tuning
+
+The local chat runtime is available after a compatible TITAN checkpoint has been trained:
+
+- Interactive terminal: `python -m titan_core.chat --checkpoint artifacts/titan-chat.pt`
+- Local HTTP API: `python -m titan_core.server --checkpoint artifacts/titan-chat.pt`
+- API health: `GET http://127.0.0.1:8765/health`
+- Chat request: `POST http://127.0.0.1:8765/v1/chat` with JSON `{"message":"سلام","conversation_id":"optional-stable-id"}`.
+- Set `TITAN_API_TOKEN` before binding to a non-loopback host. The server refuses non-loopback binding without a token.
+
+Chat instruction tuning uses JSONL conversations, one object per line:
+```json
+{"messages":[{"role":"system","content":"Answer clearly."},{"role":"user","content":"سلام"},{"role":"assistant","content":"درود!"}]}
+```
+
+Create and validate a rights/checksum manifest, then train:
+```bash
+python -m titan_core.prepare_chat_data --data data/chats.jsonl --rights-basis user-owned --rights-reference "owner-created conversations" --source-description "Owner-authored Persian and English assistant examples" --languages fa,en
+python -m titan_core.train_chat --data data/chats.jsonl --manifest data/chats.jsonl.manifest.json --output artifacts/titan-chat.pt --steps 2000
+python -m titan_core.chat --checkpoint artifacts/titan-chat.pt
+```
+
+The instruction trainer masks the loss so only assistant response tokens are targets. System and user messages are context. These commands do not download pretrained weights or call hosted inference APIs. No trained TITAN checkpoint or user-authorized training corpus is included in this repository; software tests with random weights do not demonstrate useful answer quality. Model size, data volume, training duration, and hardware must be selected and evaluated before production use.
