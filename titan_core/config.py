@@ -15,8 +15,8 @@ class ModelConfig:
     dropout: float = 0.1
 
     def __post_init__(self) -> None:
-        if self.vocab_size != 256:
-            raise ValueError("The initial TITAN byte tokenizer has exactly 256 tokens.")
+        if not 256 <= self.vocab_size <= 65535:
+            raise ValueError("vocab_size must be between 256 and 65535.")
         if self.block_size < 8:
             raise ValueError("block_size must be at least 8.")
         if self.n_layer < 1:
