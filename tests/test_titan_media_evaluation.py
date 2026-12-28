@@ -34,6 +34,19 @@ class TitanMediaAndEvaluationTests(unittest.TestCase):
             self.assertGreaterEqual(float(tensor.min()), 0.0)
             self.assertLessEqual(float(tensor.max()), 1.0)
 
+    def test_local_mp3_audio_decoding_when_ffmpeg_is_available(self):
+        if shutil.which("ffmpeg") is None:
+            self.skipTest("FFmpeg is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tone.mp3"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                "-i", "sine=frequency=440:duration=1", "-y", str(path),
+            ], check=True, capture_output=True, timeout=30)
+            features = load_audio_features(path, max_frames=32)
+            self.assertEqual(features.shape[0:2], (1, 80))
+            self.assertLessEqual(features.shape[-1], 32)
+            self.assertTrue(torch.isfinite(features).all())
     def test_local_video_frame_extraction_when_ffmpeg_is_available(self):
         if shutil.which("ffmpeg") is None:
             self.skipTest("FFmpeg is not installed")
