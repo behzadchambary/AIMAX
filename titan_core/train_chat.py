@@ -8,11 +8,14 @@ from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
 
+from .bpe_tokenizer import tokenizer_from_checkpoint
 from .chat_data import ChatTurnDataset
 from .config import ModelConfig
+from .inference import load_model
 from .model import TitanLanguageModel
 from .provenance import validate_manifest
 from .train import save_checkpoint
+from .tokenizer import ByteTokenizer
 
 
 def train_chat(args: argparse.Namespace) -> None:
@@ -30,15 +33,24 @@ def train_chat(args: argparse.Namespace) -> None:
     import json
     train_rows = [json.loads(row) for row in rows[:split]]
     validation_rows = [json.loads(row) for row in rows[split:]]
-    config = ModelConfig(block_size=args.block_size, n_layer=args.layers, n_head=args.heads,
-                         n_embd=args.embedding, dropout=args.dropout)
-    train_data = ChatTurnDataset(train_rows, config.block_size)
-    validation_data = ChatTurnDataset(validation_rows, config.block_size)
-    device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    if device.type == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("CUDA was requested but is not available.")
-    torch.manual_seed(args.seed)
-    model = TitanLanguageModel(config).to(device)
+    base_checkpoint = None
+    if args.base_checkpoint:
+        model, device, base_checkpoint = load_model(args.base_checkpoint, args.device)
+        tokenizer = tokenizer_from_checkpoint(base_checkpoint)
+        config = model.config
+        tokenizer_payload = base_checkpoint.get("tokenizer")
+    else:
+        tokenizer = ByteTokenizer()
+        tokenizer_payload = None
+        config = ModelConfig(block_size=args.block_size, n_layer=args.layers, n_head=args.heads,
+                             n_embd=args.embedding, dropout=args.dropout)
+        device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        if device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but is not available.")
+        torch.manual_seed(args.seed)
+        model = TitanLanguageModel(config).to(device)
+    train_data = ChatTurnDataset(train_rows, config.block_size, tokenizer=tokenizer)
+    validation_data = ChatTurnDataset(validation_rows, config.block_size, tokenizer=tokenizer)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True)
     iterator = iter(loader)
@@ -74,7 +86,7 @@ def train_chat(args: argparse.Namespace) -> None:
             print(f"step={step} validation_assistant_loss={sum(batch_losses)/len(batch_losses):.5f}", flush=True)
             model.train()
         if step % args.save_every == 0 or step == args.steps:
-            save_checkpoint(Path(args.output), model, optimizer, step, last_loss, data_path.stat().st_size)
+            save_checkpoint(Path(args.output), model, optimizer, step, last_loss, data_path.stat().st_size, tokenizer_payload)
     print(f"chat_training_complete checkpoint={args.output} final_assistant_loss={last_loss:.5f}")
 
 
@@ -83,6 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data", required=True, help="JSONL chat conversations")
     parser.add_argument("--manifest", required=True, help="Rights/checksum manifest for the JSONL file")
     parser.add_argument("--output", default="artifacts/titan-chat.pt")
+    parser.add_argument("--base-checkpoint", default=None, help="Fine-tune an existing local TITAN base checkpoint instead of starting another random model")
     parser.add_argument("--steps", type=int, default=2000)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--block-size", type=int, default=512)
