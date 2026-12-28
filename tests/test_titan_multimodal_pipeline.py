@@ -7,6 +7,10 @@ from argparse import Namespace
 import torch
 
 from titan_core.bpe_tokenizer import BPETokenizer, tokenizer_from_checkpoint
+from titan_core.config import ModelConfig
+from titan_core.model import TitanLanguageModel
+from titan_core.multimodal import ModalityConfig
+from titan_core.train import save_checkpoint
 from titan_core.multimodal_data import build_multimodal_manifest, validate_multimodal_manifest
 from titan_core.provenance import write_manifest
 from titan_core.train_multimodal import prepare_record, train
@@ -70,9 +74,14 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             )
             manifest_path = root / "manifest.json"
             write_manifest(manifest, manifest_path)
+            base_config = ModelConfig(vocab_size=bpe.vocab_size, block_size=256, n_layer=1, n_head=1, n_embd=16, dropout=0.0)
+            base_model = TitanLanguageModel(base_config)
+            base_optimizer = torch.optim.AdamW(base_model.parameters(), lr=1e-3)
+            base_checkpoint = root / "base.pt"
+            save_checkpoint(base_checkpoint, base_model, base_optimizer, 1, 1.0, 100, bpe.to_dict(), "base-corpus-sha", sha256_file(tokenizer_path))
             checkpoint = root / "unified.pt"
             args = Namespace(
-                data=str(data), manifest=str(manifest_path), output=str(checkpoint), resume=None, tokenizer=str(tokenizer_path),
+                data=str(data), manifest=str(manifest_path), output=str(checkpoint), resume=None, tokenizer=None, base_checkpoint=str(base_checkpoint),
                 steps=1, block_size=256, layers=1, heads=1, embedding=16,
                 dropout=0.0, learning_rate=1e-3, weight_decay=0.0, grad_clip=1.0,
                 validation_fraction=0.25, max_video_frames=2, max_eval_examples=2,
@@ -81,6 +90,7 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             train(args)
             model, device, meta = load_unified_model(checkpoint, "cpu")
             self.assertEqual(meta["step"], 1)
+            self.assertEqual(meta["base_checkpoint_sha256"], sha256_file(base_checkpoint))
             self.assertEqual(device.type, "cpu")
             self.assertEqual(model.config.block_size, 256)
             self.assertGreater(model.config.vocab_size, 256)
