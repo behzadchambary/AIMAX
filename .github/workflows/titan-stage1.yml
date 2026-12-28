@@ -12,6 +12,7 @@ on:
       - "tests/test_titan_from_scratch.py"
       - "tests/test_titan_stage23.py"
       - "tests/test_titan_unified.py"
+      - "tests/test_titan_chat.py"
       - "requirements-titan-from-scratch.txt"
       - ".github/workflows/titan-stage1.yml"
 jobs:
@@ -41,3 +42,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_unified.py' -v
+      - name: Test local chat runtime
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_chat.py' -v
