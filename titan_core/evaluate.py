@@ -14,8 +14,8 @@ from pathlib import Path
 
 import torch
 
+from .bpe_tokenizer import tokenizer_from_checkpoint
 from .inference import load_model
-from .tokenizer import ByteTokenizer
 
 
 def normalize(text: str) -> str:
@@ -37,7 +37,7 @@ def token_f1(prediction: str, reference: str) -> float:
     return 2 * precision * recall / (precision + recall)
 
 
-def greedy_generate(model, prompt: str, tokenizer: ByteTokenizer, device, max_new_tokens: int) -> str:
+def greedy_generate(model, prompt: str, tokenizer, device, max_new_tokens: int) -> str:
     encoded = tokenizer.encode(prompt)
     if not encoded:
         raise ValueError("Evaluation prompt cannot be empty.")
@@ -55,7 +55,7 @@ def greedy_generate(model, prompt: str, tokenizer: ByteTokenizer, device, max_ne
 
 def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str | None, max_new_tokens: int):
     model, device, metadata = load_model(checkpoint, device_name)
-    tokenizer = ByteTokenizer()
+    tokenizer = tokenizer_from_checkpoint(metadata)
     groups = defaultdict(list)
     rows = [json.loads(line) for line in Path(dataset).read_text(encoding="utf-8").splitlines() if line.strip()]
     if not rows:
