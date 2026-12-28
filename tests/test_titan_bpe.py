@@ -38,14 +38,15 @@ class TitanBPETests(unittest.TestCase):
                 source_description="Synthetic bilingual tokenizer test", languages="fa,en",
             ))
             checkpoint = root / "base.pt"
-            train(Namespace(
+            args = Namespace(
                 corpus=str(corpus), manifest=str(manifest_path), tokenizer=str(tokenizer_path),
                 output=str(checkpoint), resume=None, steps=1, batch_size=2, gradient_accumulation_steps=2, block_size=16,
                 layers=1, heads=1, embedding=16, dropout=0.0, learning_rate=1e-3,
                 min_lr=1e-4, warmup_steps=0, weight_decay=0.0, grad_clip=1.0,
                 validation_fraction=0.1, eval_every=1, eval_batches=1, log_every=1,
                 save_every=1, seed=7, device="cpu",
-            ))
+            )
+            train(args)
             model, _, metadata = load_model(checkpoint, "cpu")
             tokenizer = tokenizer_from_checkpoint(metadata)
             self.assertGreater(model.config.vocab_size, 256)
