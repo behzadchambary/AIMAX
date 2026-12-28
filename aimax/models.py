@@ -325,3 +325,25 @@ class StorageNode(db.Model):
             "status":self.status,"capacity_bytes":self.capacity_bytes,"used_bytes":self.used_bytes,
             "free_bytes":max(0,self.capacity_bytes-self.used_bytes),"agent_version":self.agent_version,
             "last_seen_at":self.last_seen_at.isoformat() if self.last_seen_at else None}
+
+
+class IntegrationCredential(db.Model):
+    """Encrypted provider credential; plaintext is never serialized or logged."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = db.Column(db.String(40), nullable=False, index=True)
+    ciphertext = db.Column(db.Text, nullable=False)
+    token_type = db.Column(db.String(40), nullable=False, default="Bearer")
+    granted_scopes = db.Column(db.JSON, nullable=False, default=list)
+    provider_subject = db.Column(db.String(180))
+    expires_at = db.Column(db.DateTime(timezone=True))
+    revoked_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    __table_args__ = (db.UniqueConstraint("user_id", "provider", name="uq_integration_credential_owner_provider"),)
+    def public(self):
+        return {"id": self.id, "provider": self.provider, "token_type": self.token_type,
+            "granted_scopes": self.granted_scopes or [], "provider_subject": self.provider_subject,
+            "expires_at": self.expires_at.isoformat() if self.expires_at else None,
+            "connected": self.revoked_at is None, "created_at": self.created_at.isoformat(),
+            "updated_at": self.updated_at.isoformat()}
