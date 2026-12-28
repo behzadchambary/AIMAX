@@ -6,6 +6,7 @@ from argparse import Namespace
 
 import torch
 
+from titan_core.bpe_tokenizer import BPETokenizer, tokenizer_from_checkpoint
 from titan_core.multimodal_data import build_multimodal_manifest, validate_multimodal_manifest
 from titan_core.provenance import write_manifest
 from titan_core.train_multimodal import prepare_record, train
@@ -56,15 +57,22 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
                 for i in range(4)
             ]
             data.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            tokenizer_path = root / "bpe.json"
+            bpe = BPETokenizer.train(
+                ["Describe item blue object number red square TITAN. " * 80],
+                vocab_size=260, min_frequency=2,
+            )
+            bpe.save(tokenizer_path)
             manifest = build_multimodal_manifest(
                 data, rights_basis="user-owned", rights_reference="synthetic test data",
                 source_description="Synthetic multimodal training smoke test", languages=["en"],
+                tokenizer_path=tokenizer_path,
             )
             manifest_path = root / "manifest.json"
             write_manifest(manifest, manifest_path)
             checkpoint = root / "unified.pt"
             args = Namespace(
-                data=str(data), manifest=str(manifest_path), output=str(checkpoint), resume=None,
+                data=str(data), manifest=str(manifest_path), output=str(checkpoint), resume=None, tokenizer=str(tokenizer_path),
                 steps=1, block_size=256, layers=1, heads=1, embedding=16,
                 dropout=0.0, learning_rate=1e-3, weight_decay=0.0, grad_clip=1.0,
                 validation_fraction=0.25, max_video_frames=2, max_eval_examples=2,
@@ -75,6 +83,8 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             self.assertEqual(meta["step"], 1)
             self.assertEqual(device.type, "cpu")
             self.assertEqual(model.config.block_size, 256)
+            self.assertGreater(model.config.vocab_size, 256)
+            self.assertEqual(tokenizer_from_checkpoint(meta).decode(tokenizer_from_checkpoint(meta).encode("TITAN blue")), "TITAN blue")
             args.resume = str(checkpoint)
             args.steps = 2
             train(args)
