@@ -1,12 +1,14 @@
 import tempfile
 import unittest
 import wave
+import shutil
+import subprocess
 from pathlib import Path
 
 import torch
 
 from titan_core.evaluate import is_abstention, normalize, token_f1
-from titan_core.media import load_audio_features, load_image
+from titan_core.media import load_audio_features, load_image, load_video_frames
 
 
 class TitanMediaAndEvaluationTests(unittest.TestCase):
@@ -31,6 +33,19 @@ class TitanMediaAndEvaluationTests(unittest.TestCase):
             self.assertTrue(torch.isfinite(tensor).all())
             self.assertGreaterEqual(float(tensor.min()), 0.0)
             self.assertLessEqual(float(tensor.max()), 1.0)
+
+    def test_local_video_frame_extraction_when_ffmpeg_is_available(self):
+        if shutil.which("ffmpeg") is None:
+            self.skipTest("FFmpeg is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                "-i", "color=c=red:s=64x64:d=2", "-pix_fmt", "yuv420p", "-y", str(path),
+            ], check=True, capture_output=True, timeout=30)
+            frames = load_video_frames(path, size=32, max_frames=2, sample_fps=1.0)
+            self.assertEqual(tuple(frames.shape), (1, 2, 3, 32, 32))
+            self.assertTrue(torch.isfinite(frames).all())
 
     def test_local_wav_to_log_mel_features(self):
         with tempfile.TemporaryDirectory() as tmp:
