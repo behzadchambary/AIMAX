@@ -85,8 +85,13 @@ def train(args):
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     tokenizer = ByteTokenizer()
     best_validation = float("inf")
+    balanced_groups = {}
+    for item in train_rows:
+        balanced_groups.setdefault((item["kind"], item["language"]), []).append(item)
+    group_keys = sorted(balanced_groups)
     for step in range(1, args.steps + 1):
-        row = random.choice(train_rows)
+        selected_group = random.choice(group_keys)
+        row = random.choice(balanced_groups[selected_group])
         inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root)
         modalities = {key: value.to(device) for key, value in modalities.items()}
         inputs, targets = inputs.to(device), targets.to(device)
@@ -102,16 +107,18 @@ def train(args):
             print(f"step={step}/{args.steps} kind={row['kind']} loss={float(loss.detach()):.5f}", flush=True)
         if step % args.eval_every == 0 or step == args.steps:
             model.eval()
-            scores = []
+            scores = {}
             with torch.inference_mode():
                 for validation in validation_rows[:args.max_eval_examples]:
                     vx, vy, vm = prepare_record(validation, tokenizer, config.block_size, root)
                     _, vl = model(vx.to(device), vy.to(device), {k:v.to(device) for k,v in vm.items()})
                     if vl is None or not torch.isfinite(vl):
                         raise RuntimeError("Multimodal validation loss is non-finite.")
-                    scores.append(float(vl.cpu()))
-            best_validation = sum(scores) / len(scores)
-            print(f"step={step} validation_assistant_loss={best_validation:.5f}", flush=True)
+                    key = f"{validation['kind']}/{validation['language']}"
+                    scores.setdefault(key, []).append(float(vl.cpu()))
+            means = {key: sum(values) / len(values) for key, values in sorted(scores.items())}
+            best_validation = sum(sum(values) for values in scores.values()) / sum(len(values) for values in scores.values())
+            print(f"step={step} validation_assistant_loss={best_validation:.5f} by_group={means}", flush=True)
         if step % args.save_every == 0 or step == args.steps:
             path = Path(args.output)
             path.parent.mkdir(parents=True, exist_ok=True)
