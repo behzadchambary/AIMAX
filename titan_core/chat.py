@@ -58,8 +58,8 @@ class ChatSession:
         effective_text = user_text.strip()
         if evidence and evidence.strip():
             effective_text = (
-                "Answer only using the supplied evidence. If it is insufficient, say so.\\n"
-                f"Evidence: {evidence.strip()}\\nQuestion: {effective_text}"
+                "Answer only using the supplied evidence. If it is insufficient, say so.\n"
+                f"Evidence: {evidence.strip()}\nQuestion: {effective_text}"
             )
         prompt_ids = self._format_prompt(effective_text)
         input_ids = torch.tensor([prompt_ids], dtype=torch.long, device=self.device)
