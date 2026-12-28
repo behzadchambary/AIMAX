@@ -113,6 +113,9 @@ def prepare_record(row, tokenizer, block_size, root, max_video_frames=4):
 
 
 def train(args):
+    accumulation_steps = int(getattr(args, "gradient_accumulation_steps", 1))
+    if accumulation_steps < 1:
+        raise ValueError("gradient-accumulation-steps must be positive.")
     if min(args.steps, args.eval_every, args.save_every, args.log_every, args.max_eval_examples, args.max_video_frames) < 1:
         raise ValueError("steps, eval-every and save-every must be positive.")
     if not 0.05 <= args.validation_fraction <= 0.4:
@@ -211,21 +214,27 @@ def train(args):
         balanced_groups.setdefault((item["kind"], item["language"]), []).append(item)
     group_keys = sorted(balanced_groups)
     for step in range(start_step + 1, args.steps + 1):
-        selected_group = random.choice(group_keys)
-        row = random.choice(balanced_groups[selected_group])
-        inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root, args.max_video_frames)
-        modalities = {key: value.to(device) for key, value in modalities.items()}
-        inputs, targets = inputs.to(device), targets.to(device)
         model.train()
         optimizer.zero_grad(set_to_none=True)
-        _, loss = model(inputs, targets, modalities)
-        if loss is None or not torch.isfinite(loss):
-            raise RuntimeError(f"Non-finite multimodal loss at step {step}.")
-        loss.backward()
+        micro_losses = []
+        sampled_kinds = set()
+        for _micro_step in range(accumulation_steps):
+            selected_group = random.choice(group_keys)
+            row = random.choice(balanced_groups[selected_group])
+            sampled_kinds.add(row["kind"] + "/" + row["language"])
+            inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root, args.max_video_frames)
+            modalities = {key: value.to(device) for key, value in modalities.items()}
+            inputs, targets = inputs.to(device), targets.to(device)
+            _, loss = model(inputs, targets, modalities)
+            if loss is None or not torch.isfinite(loss):
+                raise RuntimeError(f"Non-finite multimodal loss at step {step}.")
+            (loss / accumulation_steps).backward()
+            micro_losses.append(float(loss.detach().cpu()))
         torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
         optimizer.step()
+        last_train_loss = sum(micro_losses) / len(micro_losses)
         if step == 1 or step % args.log_every == 0:
-            print(f"step={step}/{args.steps} kind={row['kind']} loss={float(loss.detach()):.5f}", flush=True)
+            print(f"step={step}/{args.steps} groups={sorted(sampled_kinds)} loss={last_train_loss:.5f}", flush=True)
         if step % args.eval_every == 0 or step == args.steps:
             model.eval()
             scores = {}
@@ -291,6 +300,7 @@ def build_parser():
     parser.add_argument("--tokenizer", default=None, help="Learned BPE tokenizer JSON; must match multimodal manifest")
     parser.add_argument("--base-checkpoint", default=None, help="Initialize multimodal text backbone and tokenizer from a trained local TITAN base checkpoint")
     parser.add_argument("--steps", type=int, default=3000)
+    parser.add_argument("--gradient-accumulation-steps", type=int, default=1, help="Paired media examples accumulated per optimizer update")
     parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--layers", type=int, default=4)
     parser.add_argument("--heads", type=int, default=4)
