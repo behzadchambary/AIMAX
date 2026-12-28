@@ -6,6 +6,7 @@ JSONL format: {"kind":"image|audio|video","path":"...","language":"fa|en",
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import json
 import os
 import random
@@ -25,6 +26,20 @@ from .tokenizer import ByteTokenizer
 from .train import save_checkpoint
 from .unified import TitanUnifiedModel
 
+
+@lru_cache(maxsize=64)
+def _cached_image(path: str):
+    return load_image(path)
+
+
+@lru_cache(maxsize=64)
+def _cached_audio(path: str):
+    return load_audio_features(path)
+
+
+@lru_cache(maxsize=32)
+def _cached_video(path: str, max_frames: int):
+    return load_video_frames(path, max_frames=max_frames)
 
 def initialize_from_base(model: TitanUnifiedModel, base_model: torch.nn.Module):
     """Copy compatible text-model tensors from an already loaded local base model."""
@@ -79,11 +94,11 @@ def prepare_record(row, tokenizer, block_size, root, max_video_frames=4):
     if not media_path.is_file():
         raise FileNotFoundError(media_path)
     if kind == "image":
-        modalities = {"images": load_image(media_path)}
+        modalities = {"images": _cached_image(str(media_path))}
     elif kind == "audio":
-        modalities = {"audio_features": load_audio_features(media_path)}
+        modalities = {"audio_features": _cached_audio(str(media_path))}
     else:
-        modalities = {"video_frames": load_video_frames(media_path, max_frames=max_video_frames)}
+        modalities = {"video_frames": _cached_video(str(media_path), max_video_frames)}
     prefix = tokenizer.encode(f"User: {prompt}\nAssistant:")
     response = tokenizer.encode(" " + answer.strip() + "\n")
     if len(response) >= block_size:
