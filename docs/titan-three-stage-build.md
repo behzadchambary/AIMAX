@@ -142,7 +142,7 @@ Run held-out evaluation and save a machine-readable report:
 python -m titan_core.evaluate --checkpoint artifacts/titan-stage1.pt --dataset data/eval-fa-en.jsonl --output artifacts/evaluation.json
 ```
 
-The report separates Persian and English and includes normalized exact match, token F1, invalid UTF-8 replacement rate, and lexical overlap with supplied evidence. Evidence overlap is only a heuristic; it cannot establish factual truth or replace expert review and adversarial hallucination tests.
+The report separates Persian and English and includes normalized exact match, token F1, invalid UTF-8 replacement rate, lexical overlap with supplied evidence, and abstention accuracy for examples explicitly marked answerable/unanswerable. Evidence overlap is only a heuristic; it cannot establish factual truth or replace expert review and adversarial hallucination tests.
 
 ### Paired image, audio, and video understanding
 
@@ -196,3 +196,6 @@ python -m titan_core.prepare_chat_data --data data/chats.jsonl --rights-basis us
 python -m titan_core.train_chat --base-checkpoint artifacts/titan-stage1.pt --data data/chats.jsonl --manifest data/chats.jsonl.manifest.json --output artifacts/titan-chat.pt --steps 20000
 python -m titan_core.chat --checkpoint artifacts/titan-chat.pt
 ```
+
+
+The local chat API also accepts an optional `evidence` string (maximum 8,000 characters) with each chat request. When supplied, TITAN is instructed to answer only from that evidence and abstain if it is insufficient. This is a prompt-level grounding aid, not a formal guarantee against hallucinations. The API bounds concurrent generations and returns HTTP 503 with a retry hint when the model is busy.
