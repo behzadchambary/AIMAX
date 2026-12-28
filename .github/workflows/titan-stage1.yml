@@ -17,6 +17,9 @@ on:
       - "tests/test_titan_chat_training.py"
       - "tests/test_titan_media_evaluation.py"
       - "tests/test_titan_multimodal_pipeline.py"
+      - "tests/test_titan_bpe.py"
+      - "titan_core/bpe_tokenizer.py"
+      - "titan_core/prepare_bpe_corpus.py"
       - "titan_core/media.py"
       - "titan_core/evaluate.py"
       - "titan_core/train_multimodal.py"
@@ -73,3 +76,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -p 'test_titan_multimodal_pipeline.py' -v
+      - name: Test learned bilingual BPE tokenizer and base training
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -p 'test_titan_bpe.py' -v
