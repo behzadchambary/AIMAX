@@ -25,7 +25,9 @@ def extract_text(filename: str, content_type: str, data: bytes) -> dict:
     text = ""
     if suffix in {".txt", ".md", ".py", ".js", ".ts", ".tsx", ".jsx", ".html",
                   ".css", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini",
-                  ".sql", ".sh", ".bat", ".log", ".csv"}:
+                  ".sql", ".sh", ".bat", ".log", ".csv", ".java", ".kt", ".go", ".rs",
+                  ".php", ".rb", ".c", ".h", ".cpp", ".cs", ".swift", ".dart",
+                  ".vue", ".svelte"}:
         text = _decode_text(data)
         if suffix == ".csv":
             text = _normalize_csv(text)
