@@ -228,3 +228,12 @@ python -m titan_core.audit_corpus --source ./training_text --output ./artifacts/
 ```
 
 The audit is a data-quality aid, not a language classifier or a legal/privacy review. Inspect its report and the dataset rights manifest before training.
+### Multimodal held-out evaluation
+
+Evaluate a trained unified checkpoint against a separate, rights-reviewed JSONL media set. The report is split by modality and language and includes exact match, token F1, evidence overlap heuristics, and abstention accuracy when answerability labels are supplied:
+
+```bash
+python -m titan_core.evaluate_multimodal --checkpoint artifacts/titan-unified.pt --data data/multimodal-eval.jsonl --manifest data/multimodal-eval.jsonl.manifest.json --output artifacts/multimodal-evaluation.json --device cuda
+```
+
+Use a genuinely held-out set: do not reuse training examples or near-duplicates as the evaluation benchmark. These metrics are diagnostics, not proof of human-level perception or factual reliability.
