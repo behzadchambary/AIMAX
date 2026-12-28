@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Iterable
@@ -26,22 +27,27 @@ class BPETokenizer:
             raise ValueError("BPE vocab_size must be between 256 and 65535.")
         if min_frequency < 2:
             raise ValueError("min_frequency must be at least 2.")
-        sequences = [list(text.encode("utf-8")) for text in texts if text]
+        sequences: Counter[tuple[int, ...]] = Counter()
+        for text in texts:
+            if text:
+                for unit in re.findall(r"\\s+|\\S+", text):
+                    sequences[tuple(unit.encode("utf-8"))] += 1
         if not sequences:
             raise ValueError("At least one non-empty training document is required.")
         merges: list[tuple[int, int]] = []
         while 256 + len(merges) < vocab_size:
             counts: Counter[tuple[int, int]] = Counter()
-            for sequence in sequences:
-                counts.update(zip(sequence, sequence[1:]))
+            for sequence, frequency in sequences.items():
+                for pair in zip(sequence, sequence[1:]):
+                    counts[pair] += frequency
             if not counts:
                 break
             pair, frequency = min(counts.items(), key=lambda item: (-item[1], item[0]))
             if frequency < min_frequency:
                 break
             new_id = 256 + len(merges)
-            merged_sequences = []
-            for sequence in sequences:
+            merged_sequences: Counter[tuple[int, ...]] = Counter()
+            for sequence, sequence_frequency in sequences.items():
                 result, index = [], 0
                 while index < len(sequence):
                     if index + 1 < len(sequence) and (sequence[index], sequence[index + 1]) == pair:
@@ -50,7 +56,7 @@ class BPETokenizer:
                     else:
                         result.append(sequence[index])
                         index += 1
-                merged_sequences.append(result)
+                merged_sequences[tuple(result)] += sequence_frequency
             sequences = merged_sequences
             merges.append(pair)
         return cls(merges)
