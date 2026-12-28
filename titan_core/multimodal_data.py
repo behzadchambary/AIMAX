@@ -6,12 +6,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .bpe_tokenizer import BPETokenizer
 from .provenance import create_manifest, sha256_file, validate_manifest, write_manifest
 
 
 def build_multimodal_manifest(data_path: str | Path, *, rights_basis: str,
                               rights_reference: str, source_description: str,
-                              languages: list[str]) -> dict[str, Any]:
+                              languages: list[str], tokenizer_path: str | Path | None = None) -> dict[str, Any]:
     data = Path(data_path).resolve()
     base = data.parent
     rows = [json.loads(line) for line in data.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -37,6 +38,13 @@ def build_multimodal_manifest(data_path: str | Path, *, rights_basis: str,
         data, data, rights_basis=rights_basis, rights_reference=rights_reference,
         source_description=source_description, languages=languages,
     )
+    if tokenizer_path is not None:
+        tokenizer_file = Path(tokenizer_path).resolve()
+        tokenizer = BPETokenizer.load(tokenizer_file)
+        manifest["tokenizer"] = {
+            "format": "titan-bpe-v1", "name": tokenizer_file.name,
+            "sha256": sha256_file(tokenizer_file), "vocab_size": tokenizer.vocab_size,
+        }
     manifest["multimodal_assets"] = assets
     manifest["multimodal_format"] = "titan-paired-media-v1"
     return manifest
@@ -63,6 +71,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True)
     parser.add_argument("--manifest-output", default=None)
+    parser.add_argument("--tokenizer", default=None, help="Optional learned TITAN BPE tokenizer JSON")
     parser.add_argument("--rights-basis", required=True,
                         choices=["public-domain", "permissive-license", "user-owned", "explicit-consent", "other-reviewed"])
     parser.add_argument("--rights-reference", required=True)
@@ -72,6 +81,7 @@ def main():
     manifest = build_multimodal_manifest(
         args.data, rights_basis=args.rights_basis, rights_reference=args.rights_reference,
         source_description=args.source_description, languages=args.languages.split(","),
+        tokenizer_path=args.tokenizer,
     )
     output = args.manifest_output or f"{args.data}.manifest.json"
     write_manifest(manifest, output)
