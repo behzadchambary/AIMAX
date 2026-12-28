@@ -66,7 +66,12 @@ def create_server(
             if self.path != "/health":
                 self._json(404, {"error": "not_found"})
                 return
-            self._json(200, {"status": "ready", "engine": "TITAN", "checkpoint_step": checkpoint_step})
+            self._json(200, {
+                "status": "ready", "engine": "TITAN", "checkpoint_step": checkpoint_step,
+                "ready_for_inference": True,
+                "quality_validated": False,
+                "readiness_scope": "process_and_checkpoint_loaded_only",
+            })
 
         def do_POST(self) -> None:
             if self.path != "/v1/chat":
