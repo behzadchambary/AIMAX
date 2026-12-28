@@ -50,6 +50,10 @@ class TitanBPETests(unittest.TestCase):
             tokenizer = tokenizer_from_checkpoint(metadata)
             self.assertGreater(model.config.vocab_size, 256)
             self.assertEqual(metadata["corpus_sha256"], sha256_file(corpus))
+            best_base_checkpoint = root / "base.best.pt"
+            self.assertTrue(best_base_checkpoint.is_file())
+            _, _, best_base_meta = load_model(best_base_checkpoint, "cpu")
+            self.assertEqual(best_base_meta["best_validation_loss"], best_base_meta["validation_loss"])
             self.assertEqual(tokenizer.decode(tokenizer.encode("سلام hello")), "سلام hello")
 
             chat_data = root / "chats.jsonl"
