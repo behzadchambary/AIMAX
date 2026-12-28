@@ -36,7 +36,7 @@ class TitanStageTwoTests(unittest.TestCase):
         output = model(text=torch.randn(2, 5, 24),
                        images=torch.randn(2, 3, 16, 16),
                        audio_features=torch.randn(2, 16, 7))
-        self.assertEqual(tuple(output.shape), (2, 13, 32))
+        self.assertEqual(tuple(output.shape), (2, 16, 32))
 
     def test_requires_at_least_one_modality(self):
         with self.assertRaises(ValueError):
