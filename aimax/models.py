@@ -231,6 +231,25 @@ class AssistantAccessGrant(db.Model):
     def public(self):
         return {"id":self.id,"assistant_id":self.assistant_id,"user_id":self.user_id,"scopes":self.scopes or [],"expires_at":self.expires_at.isoformat() if self.expires_at else None,"revoked":bool(self.revoked_at),"created_at":self.created_at.isoformat()}
 
+
+class IntegrationGrant(db.Model):
+    """User-scoped, least-privilege consent record for an external service."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = db.Column(db.String(40), nullable=False, index=True)
+    scopes = db.Column(db.JSON, nullable=False, default=list)
+    status = db.Column(db.String(24), nullable=False, default="requested", index=True)
+    consented_at = db.Column(db.DateTime(timezone=True))
+    revoked_at = db.Column(db.DateTime(timezone=True))
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"provider":self.provider,"scopes":self.scopes or [],
+            "status":self.status,"consented_at":self.consented_at.isoformat() if self.consented_at else None,
+            "revoked_at":self.revoked_at.isoformat() if self.revoked_at else None,
+            "created_at":self.created_at.isoformat()}
+
+
 class DataAccessAudit(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     actor_type = db.Column(db.String(20), nullable=False)
