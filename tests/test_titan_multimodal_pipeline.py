@@ -64,7 +64,7 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             write_manifest(manifest, manifest_path)
             checkpoint = root / "unified.pt"
             args = Namespace(
-                data=str(data), manifest=str(manifest_path), output=str(checkpoint),
+                data=str(data), manifest=str(manifest_path), output=str(checkpoint), resume=None,
                 steps=1, block_size=256, layers=1, heads=1, embedding=16,
                 dropout=0.0, learning_rate=1e-3, weight_decay=0.0, grad_clip=1.0,
                 validation_fraction=0.25, max_video_frames=2, max_eval_examples=2,
@@ -75,6 +75,11 @@ class TitanMultimodalPipelineTests(unittest.TestCase):
             self.assertEqual(meta["step"], 1)
             self.assertEqual(device.type, "cpu")
             self.assertEqual(model.config.block_size, 256)
+            args.resume = str(checkpoint)
+            args.steps = 2
+            train(args)
+            _, _, resumed = load_unified_model(checkpoint, "cpu")
+            self.assertEqual(resumed["step"], 2)
 
 
 if __name__ == "__main__":
