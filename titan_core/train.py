@@ -101,8 +101,10 @@ def estimate_loss(
 ) -> float:
     model.eval()
     losses = []
-    for _ in range(batches):
-        indices = torch.randint(len(dataset), (batch_size,)).tolist()
+    sample_count = min(len(dataset), batch_size * batches)
+    fixed_indices = torch.linspace(0, len(dataset) - 1, steps=sample_count).round().long().tolist()
+    for offset in range(0, sample_count, batch_size):
+        indices = fixed_indices[offset:offset + batch_size]
         samples = [dataset[index] for index in indices]
         inputs = torch.stack([item[0] for item in samples]).to(device)
         targets = torch.stack([item[1] for item in samples]).to(device)
