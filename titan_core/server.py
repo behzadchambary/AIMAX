@@ -17,6 +17,7 @@ from typing import Any
 
 import torch
 
+from .bpe_tokenizer import tokenizer_from_checkpoint
 from .chat import ChatSession
 from .inference import load_model
 
@@ -32,6 +33,7 @@ def create_server(
     port: int = 8765,
     bearer_token: str | None = None,
     checkpoint_step: int = 0,
+    tokenizer: Any | None = None,
 ) -> ThreadingHTTPServer:
     if host not in {"127.0.0.1", "::1", "localhost"} and not bearer_token:
         raise ValueError("A bearer token is required when binding outside loopback.")
@@ -98,7 +100,7 @@ def create_server(
             with sessions_lock:
                 session = sessions.get(conversation_id)
                 if session is None:
-                    session = ChatSession(model=model, device=device)
+                    session = ChatSession(model=model, device=device, **({"tokenizer": tokenizer} if tokenizer is not None else {}))
                     sessions[conversation_id] = session
                 sessions.move_to_end(conversation_id)
                 while len(sessions) > MAX_SESSIONS:
@@ -130,6 +132,7 @@ def main() -> None:
     server = create_server(
         model, device, host=args.host, port=args.port,
         bearer_token=token, checkpoint_step=int(checkpoint["step"]),
+        tokenizer=tokenizer_from_checkpoint(checkpoint),
     )
     print(f"TITAN API listening on http://{args.host}:{args.port}")
     print("POST /v1/chat | GET /health | local checkpoint only")
