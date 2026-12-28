@@ -551,8 +551,14 @@ def test_github_oauth_profile_flow_encrypts_token_and_checks_state(client, monke
     def fake_get(url, **kwargs):
         calls.append(("get", url, kwargs))
         return FakeResponse({"id": 12345, "login": "aimax-test"})
+    class FakeDeleteResponse:
+        status_code = 204
+    def fake_delete(url, **kwargs):
+        calls.append(("delete", url, kwargs))
+        return FakeDeleteResponse()
     monkeypatch.setattr(api_module.requests, "post", fake_post)
     monkeypatch.setattr(api_module.requests, "get", fake_get)
+    monkeypatch.setattr(api_module.requests, "delete", fake_delete)
     grant = client.post("/api/integrations/requests", json={"provider": "github", "scopes": ["profile:read"]}).get_json()["grant"]
     assert client.post(f"/api/integrations/requests/{grant['id']}/consent").status_code == 200
     started = client.get("/api/integrations/github/authorize")
@@ -576,7 +582,12 @@ def test_github_oauth_profile_flow_encrypts_token_and_checks_state(client, monke
     assert "code_challenge" in urlparse(started.headers["Location"]).query
     assert calls[0][2]["data"]["code_verifier"]
     assert client.get("/api/integrations").get_json()["credentials"][0]["connected"] is True
-    assert [call[0] for call in calls] == ["post", "get"]
+    disconnected = client.delete("/api/integrations/github/connection")
+    assert disconnected.status_code == 200
+    assert disconnected.get_json()["remote_revoked"] is True
+    assert credential.ciphertext == ""
+    assert credential.public()["connected"] is False
+    assert [call[0] for call in calls] == ["post", "get", "delete"]
 
 
 def test_github_oauth_rejects_bad_state_and_overbroad_requested_scopes(client, monkeypatch):
