@@ -9,7 +9,7 @@ from titan_core.data import TokenBlockDataset, prepare_corpus
 from titan_core.model import TitanLanguageModel
 from titan_core.provenance import create_manifest, validate_manifest, write_manifest
 from titan_core.tokenizer import ByteTokenizer
-from titan_core.train import learning_rate_at_step, load_training_checkpoint, save_checkpoint
+from titan_core.train import estimate_loss, learning_rate_at_step, load_training_checkpoint, save_checkpoint
 
 
 class TitanFromScratchTests(unittest.TestCase):
@@ -115,6 +115,20 @@ class TitanFromScratchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_manifest(corpus, manifest_path)
 
+    def test_validation_is_deterministic_and_does_not_consume_training_rng(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            corpus = root / "corpus.bin"
+            corpus.write_bytes(bytes(range(256)) * 20)
+            dataset = TokenBlockDataset(corpus, block_size=8)
+            model = TitanLanguageModel(ModelConfig(block_size=8, n_layer=1, n_head=1, n_embd=16, dropout=0.0))
+            torch.manual_seed(123)
+            before = torch.get_rng_state().clone()
+            first = estimate_loss(model, dataset, torch.device("cpu"), batch_size=2, batches=3)
+            after = torch.get_rng_state()
+            second = estimate_loss(model, dataset, torch.device("cpu"), batch_size=2, batches=3)
+            self.assertEqual(first, second)
+            self.assertTrue(torch.equal(before, after))
     def test_learning_rate_warmup_and_cosine_decay(self):
         self.assertAlmostEqual(learning_rate_at_step(5, 100, 1e-3, 1e-4, 10), 5e-4)
         self.assertAlmostEqual(learning_rate_at_step(100, 100, 1e-3, 1e-4, 10), 1e-4)
