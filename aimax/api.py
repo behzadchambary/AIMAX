@@ -15,7 +15,7 @@ import time
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, IntegrationGrant, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
 from .titan import titan_completion
@@ -29,6 +29,94 @@ def fail(message, status=400, code="invalid_request"):
 def log_activity(action, detail=None):
     if current_user.is_authenticated:
         db.session.add(Activity(user_id=current_user.id, action=action, detail=detail or {}))
+
+
+# External integrations are opt-in and user-scoped. Consent is not a connection:
+# a provider adapter must separately validate credentials before reporting connected.
+INTEGRATION_CATALOG = {
+    "github": {"name":"GitHub","scopes":{
+        "profile:read":"Read the connected GitHub profile",
+        "repositories:read":"Read repositories and source files",
+        "repositories:write":"Create branches, commits and pull requests",
+        "checks:read":"Read CI checks and workflow results"}},
+    "render": {"name":"Render","scopes":{
+        "services:read":"Read services, deploys, logs and metrics",
+        "deploys:write":"Trigger deployments",
+        "environment:write":"Change service environment variables"}},
+    "google": {"name":"Google","scopes":{
+        "drive:readonly":"Read files explicitly selected by the user",
+        "drive:file":"Create and edit files created or opened by AIMAX",
+        "calendar:readonly":"Read calendar events"}},
+    "browser": {"name":"Browser / Chrome","scopes":{
+        "tabs:read":"Read the active tab after user approval",
+        "pages:interact":"Click, type and navigate in approved tabs",
+        "downloads:read":"Access user-approved downloads"}},
+}
+
+@api.get("/integrations")
+@login_required
+def list_integrations():
+    grants=IntegrationGrant.query.filter_by(user_id=current_user.id).order_by(IntegrationGrant.updated_at.desc()).all()
+    return jsonify({"ok":True,"catalog":[{"id":key,"name":value["name"],
+        "scopes":[{"id":scope,"description":description} for scope,description in value["scopes"].items()]}
+        for key,value in INTEGRATION_CATALOG.items()],
+        "grants":[item.public() for item in grants]})
+
+@api.post("/integrations/requests")
+@login_required
+def request_integration_consent():
+    data=request.get_json(silent=True) or {}
+    provider=str(data.get("provider","")).strip().lower()
+    scopes=data.get("scopes")
+    catalog=INTEGRATION_CATALOG.get(provider)
+    if not catalog or not isinstance(scopes,list) or not scopes or len(scopes)>10:
+        return fail("سرویس و مجوزهای درخواستی معتبر نیستند.")
+    scopes=list(dict.fromkeys(str(scope) for scope in scopes))
+    if any(scope not in catalog["scopes"] for scope in scopes):
+        return fail("یکی از مجوزهای درخواستی پشتیبانی نمی‌شود.",400,"unsupported_integration_scope")
+    grant=IntegrationGrant(user_id=current_user.id,provider=provider,scopes=scopes,status="requested")
+    db.session.add(grant)
+    db.session.flush()
+    log_activity("integration_consent_requested",{"grant_id":grant.id,"provider":provider,"scopes":scopes})
+    db.session.add(DataAccessAudit(actor_type="user",actor_id=str(current_user.id),
+        subject_user_id=current_user.id,resource="integration",action="consent_requested",
+        detail={"grant_id":grant.id,"provider":provider,"scopes":scopes}))
+    db.session.commit()
+    return jsonify({"ok":True,"grant":grant.public(),
+        "message":"درخواست مجوز ثبت شد؛ هنوز هیچ اتصال یا دسترسی خارجی فعال نشده است."}),201
+
+@api.post("/integrations/requests/<int:grant_id>/consent")
+@login_required
+def consent_integration_request(grant_id):
+    grant=IntegrationGrant.query.filter_by(id=grant_id,user_id=current_user.id).first()
+    if not grant: return fail("درخواست اتصال پیدا نشد.",404,"integration_not_found")
+    if grant.status!="requested": return fail("این درخواست دیگر در وضعیت قابل تأیید نیست.",409,"integration_state_conflict")
+    grant.status="consented"
+    grant.consented_at=now_utc()
+    log_activity("integration_consent_granted",{"grant_id":grant.id,"provider":grant.provider,"scopes":grant.scopes})
+    db.session.add(DataAccessAudit(actor_type="user",actor_id=str(current_user.id),
+        subject_user_id=current_user.id,resource="integration",action="consent_granted",
+        detail={"grant_id":grant.id,"provider":grant.provider,"scopes":grant.scopes}))
+    db.session.commit()
+    return jsonify({"ok":True,"grant":grant.public(),
+        "message":"رضایت ثبت شد؛ برای فعال‌شدن اتصال، احراز هویت امن سرویس‌دهنده هنوز لازم است."})
+
+@api.delete("/integrations/requests/<int:grant_id>")
+@login_required
+def revoke_integration_grant(grant_id):
+    grant=IntegrationGrant.query.filter_by(id=grant_id,user_id=current_user.id).first()
+    if not grant: return fail("مجوز اتصال پیدا نشد.",404,"integration_not_found")
+    if grant.status=="revoked": return jsonify({"ok":True,"grant":grant.public()})
+    grant.status="revoked"
+    grant.revoked_at=now_utc()
+    log_activity("integration_consent_revoked",{"grant_id":grant.id,"provider":grant.provider})
+    db.session.add(DataAccessAudit(actor_type="user",actor_id=str(current_user.id),
+        subject_user_id=current_user.id,resource="integration",action="consent_revoked",
+        detail={"grant_id":grant.id,"provider":grant.provider}))
+    db.session.commit()
+    return jsonify({"ok":True,"grant":grant.public(),
+        "message":"رضایت AIMAX لغو شد؛ توکن‌های سرویس‌دهنده نیز باید از اتصال واقعی لغو شوند."})
+
 
 @api.get("/tools")
 def tools():
