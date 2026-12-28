@@ -23,6 +23,17 @@ def normalize(text: str) -> str:
     return " ".join(re.findall(r"[\w]+", text, flags=re.UNICODE))
 
 
+def is_abstention(text: str) -> bool:
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    markers = (
+        "i don't know", "i do not know", "insufficient evidence",
+        "not enough information", "cannot determine", "unable to determine",
+        "نمی دانم", "نمی‌دانم", "اطلاعات کافی نیست", "اطلاعات کافی ندارم",
+        "قابل تعیین نیست", "مشخص نیست",
+    )
+    return any(marker in normalized for marker in markers)
+
+
 def token_f1(prediction: str, reference: str) -> float:
     predicted = normalize(prediction).split()
     expected = normalize(reference).split()
@@ -66,13 +77,19 @@ def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str
         if language not in {"fa", "en"} or not isinstance(prompt, str) or not isinstance(reference, str):
             raise ValueError(f"Invalid evaluation record at line {index}; require language fa/en, prompt and answer.")
         evidence = row.get("evidence")
-        effective_prompt = f"Evidence: {evidence}\nQuestion: {prompt}" if isinstance(evidence, str) and evidence.strip() else prompt
+        effective_prompt = (f"Use only the evidence. Do not guess; if it is insufficient, clearly say so.\\nEvidence: {evidence}\\nQuestion: {prompt}") if isinstance(evidence, str) and evidence.strip() else prompt
         prediction = greedy_generate(model, effective_prompt, tokenizer, device, max_new_tokens)
         evidence_terms = set(normalize(evidence).split()) if isinstance(evidence, str) else set()
         prediction_terms = set(normalize(prediction).split())
         grounded_ratio = (len(prediction_terms & evidence_terms) / max(1, len(prediction_terms))) if evidence_terms else None
+        answerable = row.get("answerable")
+        if answerable is not None and not isinstance(answerable, bool):
+            raise ValueError(f"answerable must be boolean at line {index}.")
+        abstained = is_abstention(prediction)
         groups[language].append({
             "exact_match": float(normalize(prediction) == normalize(reference)),
+            "abstention_correct": float(abstained == (not answerable)) if answerable is not None else None,
+            "abstained": abstained,
             "token_f1": token_f1(prediction, reference),
             "replacement_rate": prediction.count("\ufffd") / max(1, len(prediction)),
             "evidence_term_overlap": grounded_ratio,
@@ -92,6 +109,7 @@ def evaluate(checkpoint: str, dataset: str, output: str | None, device_name: str
             "token_f1": sum(s["token_f1"] for s in samples) / len(samples),
             "utf8_replacement_rate": sum(s["replacement_rate"] for s in samples) / len(samples),
             "mean_evidence_term_overlap": (sum(s["evidence_term_overlap"] for s in samples if s["evidence_term_overlap"] is not None) / sum(s["evidence_term_overlap"] is not None for s in samples)) if any(s["evidence_term_overlap"] is not None for s in samples) else None,
+            "abstention_accuracy": (sum(s["abstention_correct"] for s in samples if s["abstention_correct"] is not None) / sum(s["abstention_correct"] is not None for s in samples)) if any(s["abstention_correct"] is not None for s in samples) else None,
             "samples": samples,
         }
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
