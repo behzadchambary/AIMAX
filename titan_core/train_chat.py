@@ -13,7 +13,7 @@ from .chat_data import ChatTurnDataset
 from .config import ModelConfig
 from .inference import load_model
 from .model import TitanLanguageModel
-from .provenance import validate_manifest
+from .provenance import sha256_file, validate_manifest
 from .train import save_checkpoint
 from .tokenizer import ByteTokenizer
 
@@ -39,9 +39,11 @@ def train_chat(args: argparse.Namespace) -> None:
         tokenizer = tokenizer_from_checkpoint(base_checkpoint)
         config = model.config
         tokenizer_payload = base_checkpoint.get("tokenizer")
+        tokenizer_file_sha256 = base_checkpoint.get("tokenizer_sha256")
     else:
         tokenizer = ByteTokenizer()
         tokenizer_payload = None
+        tokenizer_file_sha256 = None
         config = ModelConfig(block_size=args.block_size, n_layer=args.layers, n_head=args.heads,
                              n_embd=args.embedding, dropout=args.dropout)
         device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -86,7 +88,7 @@ def train_chat(args: argparse.Namespace) -> None:
             print(f"step={step} validation_assistant_loss={sum(batch_losses)/len(batch_losses):.5f}", flush=True)
             model.train()
         if step % args.save_every == 0 or step == args.steps:
-            save_checkpoint(Path(args.output), model, optimizer, step, last_loss, data_path.stat().st_size, tokenizer_payload)
+            save_checkpoint(Path(args.output), model, optimizer, step, last_loss, data_path.stat().st_size, tokenizer_payload, sha256_file(data_path), tokenizer_file_sha256)
     print(f"chat_training_complete checkpoint={args.output} final_assistant_loss={last_loss:.5f}")
 
 
