@@ -177,7 +177,8 @@ def train(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", required=True, help="Prepared raw-byte .bin corpus")
-    parser.add_argument("--output", default="artifacts/titan-stage1.pt")\n    parser.add_argument("--manifest", required=True, help="Rights and checksum manifest created by prepare_data")
+    parser.add_argument("--output", default="artifacts/titan-stage1.pt")
+    parser.add_argument("--manifest", required=True, help="Rights and checksum manifest created by prepare_data")
     parser.add_argument("--resume", default=None, help="Resume from a trusted local checkpoint")
     parser.add_argument("--steps", type=int, default=1000, help="Total target steps, not additional steps")
     parser.add_argument("--batch-size", type=int, default=16)
