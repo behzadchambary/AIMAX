@@ -47,6 +47,7 @@ def create_manifest(
     rights_reference: str,
     source_description: str,
     languages: list[str],
+    rights_review: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Create metadata; caller must verify the declared rights before training."""
     corpus = Path(corpus_path)
@@ -56,6 +57,12 @@ def create_manifest(
         raise ValueError(f"rights_basis must be one of: {', '.join(sorted(ALLOWED_RIGHTS_BASES))}")
     if not rights_reference.strip() or not source_description.strip():
         raise ValueError("rights_reference and source_description are required.")
+    if rights_basis == "other-reviewed":
+        required_review = ("reviewer", "reviewed_at", "scope")
+        if not isinstance(rights_review, dict) or any(not str(rights_review.get(key, "")).strip() for key in required_review):
+            raise ValueError("other-reviewed requires reviewer, reviewed_at, and scope review metadata.")
+        if rights_review.get("status") != "approved":
+            raise ValueError("other-reviewed requires an explicit approved human review status.")
     normalized_languages = sorted({item.strip().lower() for item in languages if item.strip()})
     if not normalized_languages:
         raise ValueError("At least one language label is required.")
@@ -72,6 +79,7 @@ def create_manifest(
             "basis": rights_basis,
             "reference": rights_reference.strip(),
             "human_review_required": rights_basis == "other-reviewed",
+            "review": rights_review if rights_basis == "other-reviewed" else None,
         },
         "languages": normalized_languages,
     }
@@ -93,8 +101,12 @@ def validate_manifest(corpus_path: str | Path, manifest_path: str | Path) -> dic
     rights = manifest.get("rights", {})
     if rights.get("basis") not in ALLOWED_RIGHTS_BASES or not rights.get("reference"):
         raise ValueError("Corpus rights metadata is missing or invalid.")
-    if rights.get("basis") == "other-reviewed" and rights.get("human_review_required") is not True:
-        raise ValueError("This corpus requires a documented human rights review.")
+    if rights.get("basis") == "other-reviewed":
+        review = rights.get("review")
+        if rights.get("human_review_required") is not True or not isinstance(review, dict):
+            raise ValueError("This corpus requires a documented human rights review.")
+        if review.get("status") != "approved" or any(not str(review.get(key, "")).strip() for key in ("reviewer", "reviewed_at", "scope")):
+            raise ValueError("The human rights review must include approved status, reviewer, date, and scope.")
     corpus = manifest.get("corpus", {})
     path = Path(corpus_path)
     if corpus.get("size_bytes") != path.stat().st_size:
