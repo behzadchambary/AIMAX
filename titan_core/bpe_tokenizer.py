@@ -64,19 +64,22 @@ class BPETokenizer:
     def encode(self, text: str) -> list[int]:
         if not isinstance(text, str):
             raise TypeError("text must be str")
-        tokens = list(text.encode("utf-8"))
-        for merge_index, pair in enumerate(self.merges):
-            new_id = 256 + merge_index
-            result, index = [], 0
-            while index < len(tokens):
-                if index + 1 < len(tokens) and (tokens[index], tokens[index + 1]) == pair:
-                    result.append(new_id)
-                    index += 2
-                else:
-                    result.append(tokens[index])
-                    index += 1
-            tokens = result
-        return tokens
+        encoded: list[int] = []
+        for unit in re.findall(r"\s+|\S+", text):
+            tokens = list(unit.encode("utf-8"))
+            for merge_index, pair in enumerate(self.merges):
+                new_id = 256 + merge_index
+                result, index = [], 0
+                while index < len(tokens):
+                    if index + 1 < len(tokens) and (tokens[index], tokens[index + 1]) == pair:
+                        result.append(new_id)
+                        index += 2
+                    else:
+                        result.append(tokens[index])
+                        index += 1
+                tokens = result
+            encoded.extend(tokens)
+        return encoded
 
     def decode(self, token_ids: Iterable[int]) -> str:
         data = bytearray()
