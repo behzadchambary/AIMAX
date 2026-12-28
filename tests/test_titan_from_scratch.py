@@ -122,6 +122,33 @@ class TitanFromScratchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             learning_rate_at_step(1, 100, 1e-3, 2e-3, 10)
 
+    def test_other_reviewed_requires_completed_human_review_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.txt"
+            corpus = root / "corpus.bin"
+            source.write_text("sample " * 20, encoding="utf-8")
+            prepare_corpus(source, corpus)
+            with self.assertRaises(ValueError):
+                create_manifest(
+                    corpus, source, rights_basis="other-reviewed",
+                    rights_reference="review record", source_description="Reviewed source",
+                    languages=["en"],
+                )
+            review = {"status": "approved", "reviewer": "reviewer-1",
+                      "reviewed_at": "2026-12-28T12:00:00Z", "scope": "dataset license and privacy review"}
+            manifest = create_manifest(
+                corpus, source, rights_basis="other-reviewed",
+                rights_reference="review record", source_description="Reviewed source",
+                languages=["en"], rights_review=review,
+            )
+            manifest_path = root / "manifest.json"
+            write_manifest(manifest, manifest_path)
+            self.assertEqual(validate_manifest(corpus, manifest_path)["rights"]["review"]["status"], "approved")
+            manifest["rights"]["review"]["status"] = "pending"
+            write_manifest(manifest, manifest_path)
+            with self.assertRaises(ValueError):
+                validate_manifest(corpus, manifest_path)
     def test_manifest_rejects_missing_rights_reference(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
