@@ -29,9 +29,14 @@ def prepare_record(row, tokenizer, block_size, root):
         raise ValueError("Each multimodal record needs kind image/audio/video and language fa/en.")
     if not isinstance(prompt, str) or not isinstance(answer, str) or not answer.strip():
         raise ValueError("Each multimodal record needs a prompt and non-empty answer.")
+    if not isinstance(row.get("path"), str) or not row["path"].strip():
+        raise ValueError("Each multimodal record needs a media path.")
     media_path = Path(row["path"])
     if not media_path.is_absolute():
         media_path = root / media_path
+    media_path = media_path.resolve()
+    if not media_path.is_file():
+        raise FileNotFoundError(media_path)
     if kind == "image":
         modalities = {"images": load_image(media_path)}
     elif kind == "audio":
@@ -60,6 +65,10 @@ def train(args):
     rows = [json.loads(line) for line in data_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if len(rows) < 4:
         raise ValueError("At least four paired examples are required.")
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
     random.Random(args.seed).shuffle(rows)
     split = max(1, min(len(rows)-1, int(len(rows) * (1 - args.validation_fraction))))
     train_rows, validation_rows = rows[:split], rows[split:]
