@@ -9,7 +9,7 @@ from titan_core.data import TokenBlockDataset, prepare_corpus
 from titan_core.model import TitanLanguageModel
 from titan_core.provenance import create_manifest, validate_manifest, write_manifest
 from titan_core.tokenizer import ByteTokenizer
-from titan_core.train import load_training_checkpoint, save_checkpoint
+from titan_core.train import learning_rate_at_step, load_training_checkpoint, save_checkpoint
 
 
 class TitanFromScratchTests(unittest.TestCase):
@@ -114,6 +114,13 @@ class TitanFromScratchTests(unittest.TestCase):
             corpus.write_bytes(corpus.read_bytes() + b"tamper")
             with self.assertRaises(ValueError):
                 validate_manifest(corpus, manifest_path)
+
+    def test_learning_rate_warmup_and_cosine_decay(self):
+        self.assertAlmostEqual(learning_rate_at_step(5, 100, 1e-3, 1e-4, 10), 5e-4)
+        self.assertAlmostEqual(learning_rate_at_step(100, 100, 1e-3, 1e-4, 10), 1e-4)
+        self.assertGreater(learning_rate_at_step(20, 100, 1e-3, 1e-4, 10), 1e-4)
+        with self.assertRaises(ValueError):
+            learning_rate_at_step(1, 100, 1e-3, 2e-3, 10)
 
     def test_manifest_rejects_missing_rights_reference(self):
         with tempfile.TemporaryDirectory() as temporary:
