@@ -114,6 +114,9 @@ def train(args):
         raise ValueError("Multimodal manifest declares BPE; pass --tokenizer or --base-checkpoint.")
     if manifest.get("tokenizer") and tokenizer_payload is not None and manifest["tokenizer"].get("vocab_size") != tokenizer.vocab_size:
         raise ValueError("Multimodal manifest tokenizer vocabulary does not match checkpoint.")
+    tokenizer_file_sha256 = sha256_file(args.tokenizer) if args.tokenizer else (base_model_metadata.get("tokenizer_sha256") if base_model_metadata else None)
+    if manifest.get("tokenizer") and tokenizer_file_sha256 != manifest["tokenizer"].get("sha256"):
+        raise ValueError("Multimodal manifest tokenizer checksum does not match base checkpoint or tokenizer file.")
     modality = ModalityConfig(hidden_size=args.embedding, patch_size=16,
                               audio_features=80, max_video_frames=args.max_video_frames,
                               dropout=args.dropout)
@@ -138,6 +141,8 @@ def train(args):
             raise ValueError("Multimodal dataset changed; refusing unsafe resume.")
         if checkpoint.get("tokenizer") != tokenizer_payload:
             raise ValueError("Multimodal checkpoint tokenizer does not match this run.")
+        if checkpoint.get("tokenizer_sha256") != tokenizer_file_sha256:
+            raise ValueError("Multimodal checkpoint tokenizer checksum does not match this run.")
         if checkpoint.get("base_checkpoint_sha256") != base_checkpoint_sha256:
             raise ValueError("Multimodal resume base checkpoint does not match this run.")
         model.load_state_dict(checkpoint["model"], strict=True)
@@ -193,6 +198,7 @@ def train(args):
                 "config": config.to_dict(),
                 "modality_config": modality.__dict__,
                 "tokenizer": tokenizer_payload,
+                "tokenizer_sha256": tokenizer_file_sha256,
                 "base_checkpoint_sha256": base_checkpoint_sha256,
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
