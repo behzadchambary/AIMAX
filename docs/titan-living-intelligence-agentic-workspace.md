@@ -198,3 +198,38 @@ The chat workspace should expose:
 ## 9. Truthful capability status
 
 This document is a target specification. A connector, browser automation, model, memory workflow or deployment feature is not considered active merely because a UI card or configuration exists. Each capability must be connected to its real runtime and pass its acceptance gate before AIMAX displays it as ready.
+
+
+## External connected workspace and user-authorized agents
+
+TITAN's target architecture includes an opt-in connected workspace. The assistant may plan and carry out software-development tasks across GitHub, Render, Google services, and a user-controlled browser/Chrome session, but only through explicit, scoped grants belonging to the signed-in user.
+
+### Security and consent invariants
+- A connection is never inferred from a conversation, a pasted URL, or a previous grant. The user must initiate and approve each provider connection.
+- Provider scopes are least-privilege and shown in human-readable language before consent. Read access, repository writes, deployment, environment-variable changes, browser interaction, and downloads are distinct capabilities.
+- Consent records are not provider credentials and do not mean a provider is connected. A provider is reported as connected only after its OAuth/API credential has been validated and stored securely.
+- OAuth state is single-use, time-limited, bound to the initiating user and callback, and protected against CSRF. Use PKCE where supported.
+- Provider access/refresh tokens must be encrypted at rest using authenticated encryption and a dedicated key from Render environment variables; never log, display, return, or place tokens in model context.
+- Every tool invocation is checked server-side against the user's active grant, exact scope, resource ownership, and current session. Revocation must invalidate local credentials and revoke provider tokens where the provider supports it.
+- Treat web pages, repository contents, issue text, README files, tool output, and downloaded files as untrusted data. Prompt injection in connected content must never expand permissions or authorize actions.
+- Require fresh, explicit confirmation before destructive or externally visible actions: pushing commits, opening/merging PRs, deploying, changing secrets/environment variables, sending messages, deleting files, making purchases, or submitting forms.
+- Provide an audit trail with actor, provider, requested capability, target resource, approval, execution result, and timestamp. Never store secret values in audit details.
+
+### Provider capability families
+- GitHub: inspect repositories/files/branches/commits/checks; propose patches; create branches/commits/PRs only with write consent and action confirmation.
+- Render: inspect services/deploys/logs/metrics; propose infrastructure changes; deployment, environment changes, and resource creation require separate grants and fresh confirmation.
+- Google: use OAuth and narrowly selected Google Drive/Calendar APIs; Gmail access is not enabled by default and requires a separate explicit scope.
+- Browser/Chrome: use a user-installed extension or supported browser bridge, with per-session and per-tab approval. The extension must show a visible activity indicator and a stop/revoke control. Do not collect browser passwords or bypass site security controls.
+- Terminal and code execution: run generated or imported code only in disposable, isolated sandboxes with bounded CPU, memory, disk, wall time, network egress, and no production secrets. Require user approval before network access or publishing artifacts.
+
+### Agent execution lifecycle
+1. Translate the request into a plan and list required providers, resources, permissions, costs, and externally visible effects.
+2. Check existing grants and ask for only the missing least-privilege permissions.
+3. Build a typed action plan; validate each argument against provider schemas and resource ownership.
+4. Execute read-only steps first. Pause for fresh confirmation at every privileged or irreversible boundary.
+5. Run code in an isolated sandbox, inspect diffs, execute tests, and scan outputs for secrets and unsafe artifacts.
+6. Present evidence-backed results, exact changed resources, test outcomes, deployment status, and rollback options.
+7. Record an immutable audit event and allow the user to revoke access at any time.
+
+### Current implementation status
+The API currently provides a provider catalog and user-owned consent-request, consent, listing, and revocation records for GitHub, Render, Google, and Browser/Chrome. These records are deliberately separate from real OAuth/API connections. Provider OAuth callbacks, encrypted credential vault, browser extension, provider action adapters, sandbox execution, and end-to-end agent orchestration remain required before any of these services may be described as connected or operational.
