@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import random
 import tempfile
@@ -96,6 +97,18 @@ def estimate_loss(
     return sum(losses) / len(losses)
 
 
+def learning_rate_at_step(step: int, total_steps: int, base_lr: float, min_lr: float, warmup_steps: int) -> float:
+    if base_lr <= 0 or min_lr < 0 or min_lr > base_lr:
+        raise ValueError("Learning rates must satisfy 0 <= min_lr <= base_lr and base_lr > 0.")
+    if total_steps < 1 or step < 1 or step > total_steps or warmup_steps < 0:
+        raise ValueError("Invalid learning-rate schedule step configuration.")
+    if warmup_steps and step <= warmup_steps:
+        return base_lr * step / warmup_steps
+    decay_steps = max(1, total_steps - warmup_steps)
+    progress = min(1.0, max(0.0, (step - warmup_steps) / decay_steps))
+    return min_lr + 0.5 * (base_lr - min_lr) * (1.0 + math.cos(math.pi * progress))
+
+
 def train(args: argparse.Namespace) -> None:
     if min(args.steps, args.batch_size, args.eval_batches, args.eval_every) < 1:
         raise ValueError("steps, batch-size, eval-batches and eval-every must be positive.")
@@ -136,12 +149,17 @@ def train(args: argparse.Namespace) -> None:
         )
         print(f"resumed_from_step={start_step}", flush=True)
 
+    if args.min_lr < 0 or args.min_lr > args.learning_rate or args.warmup_steps < 0:
+        raise ValueError("Require 0 <= min-lr <= learning-rate and warmup-steps >= 0.")
     model.train()
     last_loss = float("nan")
     if start_step >= args.steps:
         raise ValueError("Checkpoint already reached or exceeded requested total steps.")
 
     for step in range(start_step + 1, args.steps + 1):
+        current_lr = learning_rate_at_step(step, args.steps, args.learning_rate, args.min_lr, args.warmup_steps)
+        for group in optimizer.param_groups:
+            group["lr"] = current_lr
         indices = torch.randint(len(train_data), (args.batch_size,)).tolist()
         samples = [train_data[index] for index in indices]
         inputs = torch.stack([item[0] for item in samples]).to(device)
@@ -158,7 +176,7 @@ def train(args: argparse.Namespace) -> None:
         if step == 1 or step % args.log_every == 0:
             print(
                 f"step={step}/{args.steps} train_loss={last_loss:.5f} "
-                f"device={device.type} parameters={sum(p.numel() for p in model.parameters()):,}",
+                f"device={device.type} lr={current_lr:.7g} parameters={sum(p.numel() for p in model.parameters()):,}",
                 flush=True,
             )
         if step % args.eval_every == 0 or step == args.steps:
@@ -189,6 +207,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--embedding", type=int, default=256)
     parser.add_argument("--dropout", type=float, default=0.1)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
+    parser.add_argument("--min-lr", type=float, default=3e-5)
+    parser.add_argument("--warmup-steps", type=int, default=100)
     parser.add_argument("--weight-decay", type=float, default=0.1)
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--validation-fraction", type=float, default=0.1)
