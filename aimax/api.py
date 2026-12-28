@@ -42,7 +42,8 @@ INTEGRATION_CATALOG = {
     "render": {"name":"Render","scopes":{
         "services:read":"Read services, deploys, logs and metrics",
         "deploys:write":"Trigger deployments",
-        "environment:write":"Change service environment variables"}},
+        "environment:write":"Change service environment variables",
+        "sandbox:execute":"Run approved code in a disposable, network-isolated sandbox"}},
     "google": {"name":"Google","scopes":{
         "drive:readonly":"Read files explicitly selected by the user",
         "drive:file":"Create and edit files created or opened by AIMAX",
@@ -52,6 +53,73 @@ INTEGRATION_CATALOG = {
         "pages:interact":"Click, type and navigate in approved tabs",
         "downloads:read":"Access user-approved downloads"}},
 }
+
+
+@api.post("/titan/code/execute")
+@login_required
+def titan_code_execute():
+    """Run a small, allowlisted code-check command in an isolated Render microVM."""
+    data=request.get_json(silent=True) or {}
+    if data.get("confirm_execution") is not True:
+        return fail("برای اجرای کد باید تأیید صریح ارسال کنید.",403,"execution_confirmation_required")
+    grant=IntegrationGrant.query.filter_by(user_id=current_user.id,provider="render",status="consented").order_by(IntegrationGrant.updated_at.desc()).first()
+    if not grant or "sandbox:execute" not in (grant.scopes or []):
+        return fail("مجوز اجرای ایزوله کد در Render Sandbox صادر نشده است.",403,"sandbox_consent_required")
+    commands={
+        "python_compile":"python -m compileall -q .",
+        "python_tests":"python -m pytest -q",
+        "python_unittest":"python -m unittest",
+        "node_tests":"node --test",
+        "npm_tests":"npm test",
+        "npm_build":"npm run build",
+        "npm_lint":"npm run lint",
+        "ruff":"ruff check .",
+        "mypy":"mypy .",
+    }
+    command_id=str(data.get("command_id",""))
+    command=commands.get(command_id)
+    if not command: return fail("دستور اجرای انتخاب‌شده در فهرست امن وجود ندارد.",400,"unsupported_sandbox_command")
+    files=data.get("files")
+    if not isinstance(files,list) or not 1<=len(files)<=40:
+        return fail("بین ۱ تا ۴۰ فایل متنی لازم است.")
+    allowed={".py",".js",".mjs",".cjs",".ts",".tsx",".jsx",".json",".toml",".yaml",".yml",
+             ".md",".txt",".html",".css",".sql",".sh",".java",".go",".rs",".php",".rb",
+             ".c",".h",".cpp",".cs",".swift",".kt",".dart",".vue",".svelte"}
+    clean=[]
+    total=0
+    for item in files:
+        if not isinstance(item,dict): return fail("ساختار فایل معتبر نیست.")
+        path=str(item.get("path",""))
+        content=item.get("content")
+        from pathlib import PurePosixPath
+        rel=PurePosixPath(path)
+        if not path or rel.is_absolute() or any(part in ("",".","..") or part.startswith(".") for part in rel.parts):
+            return fail("مسیر یکی از فایل‌ها مجاز نیست.")
+        if rel.suffix.lower() not in allowed or not isinstance(content,str):
+            return fail("فقط فایل‌های متنی برنامه‌نویسی پشتیبانی می‌شوند.",415,"unsupported_code_file")
+        total+=len(content.encode("utf-8"))
+        if total>2*1024*1024: return fail("حجم مجموع فایل‌ها حداکثر ۲ مگابایت است.")
+        clean.append({"path":path,"content":content})
+    try:
+        import asyncio
+        from .titan_sandbox import run_code_in_sandbox
+        result=asyncio.run(run_code_in_sandbox(clean,command,timeout_seconds=120))
+    except ImportError:
+        return fail("وابستگی Render Sandbox نصب نشده است.",503,"sandbox_dependency_missing")
+    except ValueError as exc:
+        return fail(str(exc))
+    except Exception as exc:
+        current_app.logger.exception("TITAN sandbox execution failed")
+        return fail("اجرای ایزوله کامل نشد: "+str(exc)[:300],502,"sandbox_execution_failed")
+    log_activity("titan_sandbox_execution",{"command_id":command_id,"file_count":len(clean),
+        "exit_code":result["exit_code"],"network_policy":"deny-all"})
+    db.session.add(DataAccessAudit(actor_type="user",actor_id=str(current_user.id),
+        subject_user_id=current_user.id,resource="sandbox",action="code_execution",
+        detail={"command_id":command_id,"file_count":len(clean),"exit_code":result["exit_code"]}))
+    db.session.commit()
+    return jsonify({"ok":True,"execution_performed":True,"tests_run":command_id in {"python_tests","python_unittest","node_tests","npm_tests"},
+        "result":result})
+
 
 @api.get("/integrations")
 @login_required
