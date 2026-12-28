@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
+import tempfile
 from pathlib import Path
 
 import torch
@@ -60,7 +62,7 @@ def train(args):
     if min(args.steps, args.eval_every, args.save_every) < 1:
         raise ValueError("steps, eval-every and save-every must be positive.")
     data_path = Path(args.data)
-    validate_multimodal_manifest(data_path, args.manifest)
+    manifest = validate_multimodal_manifest(data_path, args.manifest)
     root = data_path.parent
     rows = [json.loads(line) for line in data_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if len(rows) < 4:
@@ -85,11 +87,31 @@ def train(args):
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     tokenizer = ByteTokenizer()
     best_validation = float("inf")
+    start_step = 0
+    if args.resume:
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=True)
+        if checkpoint.get("format") != "titan-unified-v1":
+            raise ValueError("Unsupported multimodal checkpoint format.")
+        if checkpoint.get("config") != config.to_dict() or checkpoint.get("modality_config") != modality.__dict__:
+            raise ValueError("Resume checkpoint architecture does not match this run.")
+        if checkpoint.get("data_sha256") != manifest["corpus"]["sha256"]:
+            raise ValueError("Multimodal dataset changed; refusing unsafe resume.")
+        model.load_state_dict(checkpoint["model"], strict=True)
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
+        random.setstate(checkpoint["python_rng_state"])
+        if device.type == "cuda" and checkpoint.get("cuda_rng_state"):
+            torch.cuda.set_rng_state_all(checkpoint["cuda_rng_state"])
+        start_step = int(checkpoint["step"])
+        best_validation = float(checkpoint.get("validation_loss", best_validation))
+        print(f"resumed_from_step={start_step}", flush=True)
+    if start_step >= args.steps:
+        raise ValueError("Checkpoint already reached or exceeded requested total steps.")
     balanced_groups = {}
     for item in train_rows:
         balanced_groups.setdefault((item["kind"], item["language"]), []).append(item)
     group_keys = sorted(balanced_groups)
-    for step in range(1, args.steps + 1):
+    for step in range(start_step + 1, args.steps + 1):
         selected_group = random.choice(group_keys)
         row = random.choice(balanced_groups[selected_group])
         inputs, targets, modalities = prepare_record(row, tokenizer, config.block_size, root)
@@ -122,14 +144,26 @@ def train(args):
         if step % args.save_every == 0 or step == args.steps:
             path = Path(args.output)
             path.parent.mkdir(parents=True, exist_ok=True)
-            torch.save({
+            payload = {
                 "format": "titan-unified-v1", "step": step,
                 "config": config.to_dict(),
                 "modality_config": modality.__dict__,
                 "model": model.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "validation_loss": best_validation,
-            }, path)
+                "data_sha256": manifest["corpus"]["sha256"],
+                "torch_rng_state": torch.get_rng_state(),
+                "cuda_rng_state": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+                "python_rng_state": random.getstate(),
+            }
+            fd, temporary = tempfile.mkstemp(prefix=path.name, dir=path.parent)
+            os.close(fd)
+            try:
+                torch.save(payload, temporary)
+                os.replace(temporary, path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
     print(f"multimodal_training_complete checkpoint={args.output}")
 
 
@@ -138,6 +172,7 @@ def build_parser():
     parser.add_argument("--data", required=True)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--output", default="artifacts/titan-unified.pt")
+    parser.add_argument("--resume", default=None, help="Resume from a trusted local unified checkpoint")
     parser.add_argument("--steps", type=int, default=3000)
     parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--layers", type=int, default=4)
