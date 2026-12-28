@@ -80,6 +80,7 @@ class TitanBPETests(unittest.TestCase):
             chat_model, _, chat_meta = load_model(chat_checkpoint, "cpu")
             chat_tokenizer = tokenizer_from_checkpoint(chat_meta)
             self.assertEqual(chat_model.config.vocab_size, model.config.vocab_size)
+            self.assertEqual(chat_meta["tokenizer_sha256"], sha256_file(tokenizer_path))
             self.assertEqual(chat_tokenizer.decode(chat_tokenizer.encode("درود")), "درود")
 
 
