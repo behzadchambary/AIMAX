@@ -142,8 +142,11 @@ def train(args):
         }
         del loaded_base_checkpoint
         tokenizer = tokenizer_from_checkpoint(base_model_metadata)
-        if args.tokenizer and tokenizer.to_dict() != BPETokenizer.load(args.tokenizer).to_dict():
-            raise ValueError("Explicit tokenizer does not match the base checkpoint tokenizer.")
+        if args.tokenizer:
+            if not isinstance(tokenizer, BPETokenizer):
+                raise ValueError("A byte-token base checkpoint cannot be paired with an explicit BPE tokenizer.")
+            if tokenizer.to_dict() != BPETokenizer.load(args.tokenizer).to_dict():
+                raise ValueError("Explicit tokenizer does not match the base checkpoint tokenizer.")
         config = base_model.config
         tokenizer_payload = base_model_metadata.get("tokenizer")
     else:
