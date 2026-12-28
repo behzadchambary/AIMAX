@@ -176,3 +176,23 @@ Multimodal batches are balanced across available modality/language groups and va
 - The lexical evidence overlap metric is a warning signal, not a factuality verifier. A separate human-curated adversarial benchmark and review protocol is required before making hallucination-reduction claims.
 - GPU memory/time profiling, long-running training, checkpoint recovery under interruption, load testing, request queuing, and production security review remain required.
 - The memory and consent-gated continual-learning workstream remains intentionally excluded from this change set, as requested.
+
+
+### Learned bilingual tokenizer (from scratch)
+
+The bootstrap byte tokenizer remains available, but a custom BPE tokenizer can now be learned directly from the rights-cleared local corpus. Its merge vocabulary is created from scratch and stored with the checkpoint; no third-party tokenizer or pretrained vocabulary is imported.
+
+```bash
+python -m titan_core.prepare_bpe_corpus --source ./training_text --output ./data/titan-corpus.u16 --tokenizer-output ./data/titan-bpe.json --vocab-size 2048 --rights-basis user-owned --rights-reference "owner-created Persian and English corpus" --source-description "Reviewed bilingual training text" --languages fa,en
+python -m titan_core.train --corpus ./data/titan-corpus.u16 --manifest ./data/titan-corpus.u16.manifest.json --tokenizer ./data/titan-bpe.json --steps 100000 --warmup-steps 2000 --batch-size 16 --block-size 256
+```
+
+The tokenizer file checksum and vocabulary size are checked against the corpus manifest before training. Tokenizer configuration is embedded in the resulting checkpoint and reused by local inference, chat, API serving, and bilingual evaluation. The initial BPE trainer is a transparent research implementation; large-corpus throughput and memory profiling are still needed before scaling it to very large datasets.
+
+Chat instruction tuning can now start from a trained base checkpoint rather than silently creating a second random model:
+
+```bash
+python -m titan_core.prepare_chat_data --data data/chats.jsonl --rights-basis user-owned --rights-reference "owner-created conversations" --source-description "Reviewed Persian and English assistant examples" --languages fa,en
+python -m titan_core.train_chat --base-checkpoint artifacts/titan-stage1.pt --data data/chats.jsonl --manifest data/chats.jsonl.manifest.json --output artifacts/titan-chat.pt --steps 20000
+python -m titan_core.chat --checkpoint artifacts/titan-chat.pt
+```
