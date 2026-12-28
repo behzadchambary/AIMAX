@@ -565,7 +565,11 @@ def test_github_oauth_profile_flow_encrypts_token_and_checks_state(client, monke
     credential = IntegrationCredential.query.filter_by(provider="github").one()
     assert "github-secret-token" not in credential.ciphertext
     from aimax.integration_vault import decrypt_credential
-    token_bundle = __import__("json").loads(decrypt_credential(credential.ciphertext, user_id=1, provider="github"))\n    assert token_bundle == {"access_token": "github-secret-token", "refresh_token": "github-refresh-secret"}\n    assert credential.expires_at is not None\n    assert "code_challenge" in urlparse(started.headers["Location"]).query\n    assert calls[0][2]["data"]["code_verifier"]
+    token_bundle = __import__("json").loads(decrypt_credential(credential.ciphertext, user_id=1, provider="github"))
+    assert token_bundle == {"access_token": "github-secret-token", "refresh_token": "github-refresh-secret"}
+    assert credential.expires_at is not None
+    assert "code_challenge" in urlparse(started.headers["Location"]).query
+    assert calls[0][2]["data"]["code_verifier"]
     assert client.get("/api/integrations").get_json()["credentials"][0]["connected"] is True
     assert [call[0] for call in calls] == ["post", "get"]
 
