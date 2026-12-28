@@ -65,6 +65,11 @@ Build:
 
 Training a competitive foundation model from zero requires a large, legally usable corpus, substantial GPU compute, and repeated experiments. The first implementation is intentionally small enough to test on a modest machine; it is not equivalent to a production-scale foundation model. The AIMAX Render Free web instance (512 MiB RAM and no GPU) cannot train or serve a meaningful TITAN model. Do not start paid compute or incur charges without explicit owner approval.
 
-## Current status
+## Current implementation status
 
-Stage 1 source scaffold is under active development. Code being present in Git does not mean a model has been trained. Model weights, training corpus, benchmark results, and production inference remain outstanding until produced and verified.
+- Stage 1: the small random-initialized text Transformer, byte tokenizer, corpus preparation, rights/provenance manifest, resumable trainer, checkpoint inference, and unit tests are present. CI has passed the Stage 1 test suite; no useful TITAN weights have been trained yet.
+- Stage 2: initial randomly initialized image-patch, audio-feature, sampled-video-frame encoders, and modality-token fusion are present in `titan_core/multimodal.py`. These are architecture scaffolds only: there are no modality-specific training corpora, decoders, learned weights, or generation pipelines yet.
+- Stage 3: an approval-gated action proposal/execution core and append-only audit log are present in `titan_core/agentic_workspace.py`. It has no live GitHub, browser, or Render handlers registered by default. The host app must provide authenticated, least-privilege adapters; deployment and destructive operations require owner approval.
+- The CI workflow now compiles the complete TITAN package and discovers both Stage 1 and Stage 2/3 tests.
+
+Code being present in Git does not mean a model has been trained or a live integration is operational. Model weights, a training corpus, benchmark results, multimodal decoders, live connectors, and production inference remain outstanding until produced and verified.
