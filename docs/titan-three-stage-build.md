@@ -160,7 +160,7 @@ Create a manifest that records both the dataset checksum and every referenced me
 
 ```bash
 python -m titan_core.multimodal_data --data data/multimodal.jsonl --rights-basis user-owned --rights-reference "owner-created or explicitly licensed media" --source-description "Reviewed Persian and English paired media examples" --languages fa,en
-python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --base-checkpoint artifacts/titan-stage1.pt --output artifacts/titan-unified.pt --steps 30000 --gradient-accumulation-steps 4 --device cuda
+python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --base-checkpoint artifacts/titan-stage1.best.pt --output artifacts/titan-unified.pt --steps 30000 --gradient-accumulation-steps 4 --device cuda
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind image --media media/photo-001.png --prompt "Describe this image in Persian."
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind audio --media media/speech-001.wav --prompt "Transcribe and explain the speech."
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind video --media media/clip-001.mp4 --prompt "Summarize this video."
@@ -193,7 +193,7 @@ Chat instruction tuning can now start from a trained base checkpoint rather than
 
 ```bash
 python -m titan_core.prepare_chat_data --data data/chats.jsonl --rights-basis user-owned --rights-reference "owner-created conversations" --source-description "Reviewed Persian and English assistant examples" --languages fa,en
-python -m titan_core.train_chat --base-checkpoint artifacts/titan-stage1.pt --data data/chats.jsonl --manifest data/chats.jsonl.manifest.json --output artifacts/titan-chat.pt --steps 20000
+python -m titan_core.train_chat --base-checkpoint artifacts/titan-stage1.best.pt --data data/chats.jsonl --manifest data/chats.jsonl.manifest.json --output artifacts/titan-chat.pt --steps 20000
 python -m titan_core.chat --checkpoint artifacts/titan-chat.pt
 ```
 
@@ -212,7 +212,7 @@ The same learned BPE vocabulary can be attached to the multimodal manifest, trai
 
 ```bash
 python -m titan_core.multimodal_data --data data/multimodal.jsonl --tokenizer data/titan-bpe.json --rights-basis user-owned --rights-reference "owner-created or explicitly licensed media" --source-description "Reviewed paired media" --languages fa,en
-python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --base-checkpoint artifacts/titan-stage1.pt --output artifacts/titan-unified.pt --steps 30000 --device cuda
+python -m titan_core.train_multimodal --data data/multimodal.jsonl --manifest data/multimodal.jsonl.manifest.json --base-checkpoint artifacts/titan-stage1.best.pt --output artifacts/titan-unified.pt --steps 30000 --device cuda
 python -m titan_core.unified_inference --checkpoint artifacts/titan-unified.pt --kind video --media media/clip.mp4 --prompt "این ویدئو را به فارسی خلاصه کن."
 ```
 
