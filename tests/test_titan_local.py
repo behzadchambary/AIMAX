@@ -95,3 +95,37 @@ def test_self_hosted_mode_rejects_images_until_local_vision_adapter_exists(monke
         ]}])
 
 
+
+
+def test_private_device_runtime_uses_authenticated_openai_compatible_endpoint(monkeypatch):
+    import aimax.titan_local as runtime
+
+    captured = {}
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"choices": [{"message": {"content": "پاسخ از دستگاه خصوصی"}}]}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr(runtime.requests, "post", fake_post)
+    monkeypatch.delenv("AIMAX_TITAN_MODEL_PATH", raising=False)
+    monkeypatch.setenv("AIMAX_TITAN_REMOTE_URL", "https://private-device.example")
+    monkeypatch.setenv("AIMAX_TITAN_REMOTE_TOKEN", "x" * 64)
+    answer, model = runtime.local_chat_completion([{"role": "user", "content": "سلام"}])
+    assert answer == "پاسخ از دستگاه خصوصی"
+    assert model == "AIMAX private device model"
+    assert captured["url"] == "https://private-device.example/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer " + "x" * 64
+    assert captured["json"]["messages"][0]["content"] == "سلام"
+
+
+def test_private_device_runtime_rejects_http_and_short_tokens(monkeypatch):
+    from aimax.titan_local import local_model_configured
+    monkeypatch.delenv("AIMAX_TITAN_MODEL_PATH", raising=False)
+    monkeypatch.setenv("AIMAX_TITAN_REMOTE_URL", "http://unsafe.example")
+    monkeypatch.setenv("AIMAX_TITAN_REMOTE_TOKEN", "short")
+    assert local_model_configured() is False
