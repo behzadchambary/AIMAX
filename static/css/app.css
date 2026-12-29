@@ -296,3 +296,12 @@ html[data-tool-card-size="comfortable"] .tool-card,html[data-tool-card-size="com
 .security-action p{color:var(--muted,#aebbd0);line-height:1.8}
 .security-action>span:last-child{color:#68d9ff;font-size:13px}
 #accountPasswordStatus,#secureLogoutStatus{display:block;min-height:24px;margin-top:12px;color:#83ddff}
+
+
+/* Isolated history menu for each AIMAX tool */
+.tool-history-actions{display:flex;justify-content:flex-end;margin:14px 0 8px}
+.tool-history-panel{margin:8px 0 14px;padding:12px;border:1px solid #31547b;border-radius:16px;background:linear-gradient(145deg,#0b1524,#17102c);max-height:300px;overflow:auto}
+.tool-history-panel[hidden]{display:none}
+.tool-history-item{display:flex;flex-direction:column;gap:5px;width:100%;padding:12px;margin:4px 0;text-align:start;border:1px solid #293e5c;border-radius:12px;background:#101c2e;color:#e9f6ff;cursor:pointer}
+.tool-history-item:hover{border-color:#39bfff;background:#152642}
+.tool-history-item small{color:#9cb4ca;font-size:12px}
