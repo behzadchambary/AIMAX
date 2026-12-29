@@ -15,7 +15,7 @@ import time
 from flask_login import login_user, logout_user, current_user, login_required
 from sqlalchemy import func, or_
 from .extensions import db
-from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, IntegrationGrant, IntegrationCredential, now_utc
+from .models import User, Project, Activity, Product, Order, LedgerEntry, Notification, SupportTicket, SystemSetting, AdminChangeRequest, ChatConversation, ChatMessage, KnowledgeEntry, AppRelease, AppChangeLog, ProjectVersion, StoredFile, AssistantAccessGrant, DataAccessAudit, BackupRun, KnowledgeSource, KnowledgeChunk, MemoryItem, StorageNode, IntegrationGrant, IntegrationCredential, ToolConversation, ToolMessage, now_utc
 from .catalog import TOOLS, TOOL_BY_ID
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
 from .titan import titan_completion
@@ -1319,6 +1319,51 @@ def titan_code_review():
                     "files": [item["name"] for item in files],
                     "execution_performed": False, "tests_run": False})
 
+
+@api.get("/tools/<tool_id>/history")
+@login_required
+def list_tool_history(tool_id):
+    if tool_id not in TOOL_BY_ID: return fail("ابزار معتبر نیست.",404)
+    rows=ToolConversation.query.filter_by(user_id=current_user.id,tool_id=tool_id).order_by(ToolConversation.updated_at.desc()).limit(200).all()
+    return jsonify({"ok":True,"conversations":[x.public() for x in rows]})
+
+@api.post("/tools/<tool_id>/history")
+@login_required
+def create_tool_history(tool_id):
+    if tool_id not in TOOL_BY_ID: return fail("ابزار معتبر نیست.",404)
+    data=request.get_json(silent=True) or {}
+    title=str(data.get("title","گفت‌وگوی جدید")).strip()[:180] or "گفت‌وگوی جدید"
+    row=ToolConversation(user_id=current_user.id,tool_id=tool_id,title=title)
+    db.session.add(row); db.session.commit()
+    return jsonify({"ok":True,"conversation":row.public()}),201
+
+@api.get("/tools/<tool_id>/history/<int:conversation_id>")
+@login_required
+def get_tool_history(tool_id,conversation_id):
+    row=ToolConversation.query.filter_by(id=conversation_id,user_id=current_user.id,tool_id=tool_id).first_or_404()
+    messages=ToolMessage.query.filter_by(conversation_id=row.id,user_id=current_user.id).order_by(ToolMessage.created_at.asc()).all()
+    return jsonify({"ok":True,"conversation":row.public(),"messages":[x.public() for x in messages]})
+
+@api.post("/tools/<tool_id>/history/<int:conversation_id>/messages")
+@login_required
+def append_tool_history_message(tool_id,conversation_id):
+    row=ToolConversation.query.filter_by(id=conversation_id,user_id=current_user.id,tool_id=tool_id).first_or_404()
+    data=request.get_json(silent=True) or {}
+    role=str(data.get("role","")); content=str(data.get("content","")).strip()
+    if role not in {"user","assistant"} or not content or len(content)>20000: return fail("پیام تاریخچه معتبر نیست.")
+    db.session.add(ToolMessage(conversation_id=row.id,user_id=current_user.id,role=role,content=content))
+    if role=="user" and row.title=="گفت‌وگوی جدید": row.title=content[:72]
+    row.updated_at=now_utc()
+    db.session.commit()
+    return jsonify({"ok":True,"message":"saved"})
+
+@api.delete("/tools/<tool_id>/history/<int:conversation_id>")
+@login_required
+def delete_tool_history(tool_id,conversation_id):
+    row=ToolConversation.query.filter_by(id=conversation_id,user_id=current_user.id,tool_id=tool_id).first_or_404()
+    ToolMessage.query.filter_by(conversation_id=row.id,user_id=current_user.id).delete(synchronize_session=False)
+    db.session.delete(row); db.session.commit()
+    return jsonify({"ok":True})
 
 @api.post("/assistant/run")
 @login_required
