@@ -38,6 +38,14 @@ services:
         value: self_hosted
       - key: AIMAX_TITAN_MODEL_PATH
         sync: false
+      - key: AIMAX_TITAN_REMOTE_URL
+        sync: false
+      - key: AIMAX_TITAN_REMOTE_TOKEN
+        sync: false
+      - key: AIMAX_TITAN_REMOTE_MODEL
+        value: titan-device
+      - key: AIMAX_TITAN_REMOTE_TIMEOUT
+        value: "180"
       - key: AIMAX_TITAN_LOCAL_CONTEXT
         value: "8192"
       - key: AIMAX_TITAN_GPU_LAYERS
