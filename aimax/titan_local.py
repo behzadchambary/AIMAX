@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 import threading
 from pathlib import Path
+from urllib.parse import urlparse
+import requests
 
 from .titan_errors import LocalModelNotConfigured, LocalInferenceError
 from .titan_gpu import gpu_inference_slot
@@ -49,9 +51,23 @@ def _runtime_available() -> bool:
         return False
 
 
+def _remote_settings():
+    """Optional private endpoint for a model hosted on the owner's own device."""
+    endpoint = os.getenv("AIMAX_TITAN_REMOTE_URL", "").strip().rstrip("/")
+    token = os.getenv("AIMAX_TITAN_REMOTE_TOKEN", "").strip()
+    if not endpoint and not token:
+        return None
+    parsed = urlparse(endpoint)
+    if parsed.scheme != "https" or not parsed.netloc or not token:
+        return None
+    if len(token) < 32:
+        return None
+    return endpoint, token
+
+
 def local_model_configured() -> bool:
     try:
-        return _settings() is not None and _runtime_available()
+        return (_settings() is not None and _runtime_available()) or _remote_settings() is not None
     except (LocalModelNotConfigured, OSError):
         return False
 
@@ -59,11 +75,14 @@ def local_model_configured() -> bool:
 def local_model_status() -> dict:
     settings = _settings()
     runtime_available = _runtime_available()
+    remote = _remote_settings()
     return {
-        "configured": settings is not None and runtime_available,
-        "runtime": "llama.cpp" if settings else "not_configured",
+        "configured": (settings is not None and runtime_available) or remote is not None,
+        "runtime": "private_device_llama_server" if remote else ("llama.cpp" if settings else "not_configured"),
         "model_file_present": settings is not None,
         "runtime_installed": runtime_available,
+        "private_device_connected": remote is not None,
+        "device_hosted_model": bool(remote),
         "api_key_required": False,
         "outbound_inference_calls": False,
         "capabilities": ["text", "reasoning", "code"] if settings else [],
@@ -106,6 +125,27 @@ def _get_runtime():
 
 
 def local_chat_completion(messages, temperature=0.7):
+    remote = _remote_settings()
+    if remote is not None:
+        endpoint, token = remote
+        try:
+            response = requests.post(
+                endpoint + "/v1/chat/completions",
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                json={"model": os.getenv("AIMAX_TITAN_REMOTE_MODEL", "titan-device"),
+                      "messages": list(messages),
+                      "temperature": max(0.0, min(float(temperature), 2.0)),
+                      "max_tokens": max(64, min(int(os.getenv("AIMAX_TITAN_MAX_OUTPUT_TOKENS", "2048")), 8192))},
+                timeout=(5, max(30, min(int(os.getenv("AIMAX_TITAN_REMOTE_TIMEOUT", "180")), 600))),
+            )
+            response.raise_for_status()
+            payload = response.json()
+            answer = payload["choices"][0]["message"]["content"]
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("empty response")
+            return answer.strip(), "AIMAX private device model"
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            raise LocalInferenceError("ارتباط امن با مدل خصوصی دستگاه برقرار نشد؛ دستگاه، تونل امن و سرویس مدل را بررسی کنید.") from exc
     model = _get_runtime()
     try:
         with gpu_inference_slot():
