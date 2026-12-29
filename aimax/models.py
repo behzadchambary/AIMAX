@@ -347,3 +347,26 @@ class IntegrationCredential(db.Model):
             "expires_at": self.expires_at.isoformat() if self.expires_at else None,
             "connected": self.revoked_at is None, "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat()}
+
+
+class ToolConversation(db.Model):
+    """Per-tool conversation history, isolated by owner and tool."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    tool_id = db.Column(db.String(48), nullable=False, index=True)
+    title = db.Column(db.String(180), nullable=False, default="گفت‌وگوی جدید")
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), default=now_utc, onupdate=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"tool_id":self.tool_id,"title":self.title,
+                "created_at":self.created_at.isoformat(),"updated_at":self.updated_at.isoformat()}
+
+class ToolMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(db.Integer, db.ForeignKey("tool_conversation.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = db.Column(db.String(16), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=now_utc, nullable=False)
+    def public(self):
+        return {"id":self.id,"role":self.role,"content":self.content,"created_at":self.created_at.isoformat()}
