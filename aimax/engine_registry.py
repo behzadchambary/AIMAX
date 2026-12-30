@@ -17,7 +17,7 @@ def engine_status(config, database_dialect):
     capabilities = titan["capabilities"]
     local_text = bool(titan["model_configured"])
     storage = _configured("AIMAX_S3_ENDPOINT_URL", "AIMAX_S3_BUCKET", "AIMAX_S3_ACCESS_KEY_ID", "AIMAX_S3_SECRET_ACCESS_KEY")
-    return [
+    status = [
         {"id":"ai_text","name":"AIMAX TITAN text / reasoning","status":"configured" if local_text else "not_configured","usable":local_text,"tools":["main_chat","admin_assistant"],"note":"Local-only GGUF inference. No external AI API or API-key fallback."},
         {"id":"titan_vision","name":"TITAN vision and multi-image understanding","status":"configured" if capabilities["image_understanding"] else "not_configured","usable":capabilities["image_understanding"],"tools":["main_chat"],"note":"Local Qwen vision model; not connected to product tools."},
         {"id":"titan_audio_input","name":"TITAN speech transcription","status":"configured" if capabilities["audio_input"] else "not_configured","usable":capabilities["audio_input"],"tools":["main_chat"],"note":"Local faster-whisper model."},
@@ -35,3 +35,17 @@ def engine_status(config, database_dialect):
         {"id":"private_storage","name":"Private object storage","status":"configured" if storage else "not_configured","usable":storage,"tools":["product_tools"],"note":"Required for durable generated assets and project files."},
         {"id":"database","name":"Database","status":"postgresql_configured" if database_dialect=="postgresql" else "sqlite_nonproduction","usable":database_dialect=="postgresql","tools":["platform"],"note":"SQLite is suitable for local development, not durable multi-user production storage."},
     ]
+    # AIBahar specialist contracts are visible in the existing Model Center.
+    # Only the existing local chat runtime may become usable; planned engines stay false.
+    from .aibahar import aibahar_status
+    bahar = aibahar_status()
+    for engine in bahar["engines"]:
+        status.append({
+            "id": engine["id"],
+            "name": engine["name"],
+            "status": engine["status"],
+            "usable": engine["usable"],
+            "tools": engine["tools"],
+            "note": engine["description"],
+        })
+    return status
